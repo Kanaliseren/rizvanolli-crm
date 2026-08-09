@@ -9,15 +9,20 @@ Internet -> Twenty server -> PostgreSQL (system of record)
                        |--> Redis (queue/cache)
                        |--> private AWS S3 (durable files)
 
+             Twenty server/worker -> email bridge -> Resend HTTPS API
+                                          |
+                                          +--> Redis (durable email spool)
+
              Twenty worker -> PostgreSQL, Redis, and S3
 ```
 
-Only the server receives a public Railway domain. PostgreSQL, Redis, and the worker must not receive public TCP or HTTP endpoints.
+Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, and the email bridge must not receive public TCP or HTTP endpoints.
 
 | Component | Responsibility | Persistence | Public |
 | --- | --- | --- | --- |
 | server | Web UI, API, `/healthz`, database migrations, cron registration | Stateless | Yes |
 | worker | Asynchronous jobs | Stateless | No |
+| email bridge | Authenticated private SMTP ingress, durable spool ownership, Resend HTTPS delivery and retry | Redis AOF until sent or expired | No |
 | PostgreSQL | Canonical Twenty records and configuration | Railway volume | No |
 | Redis | Queue and transient coordination | Replaceable | No |
 | AWS S3 | Attachments and other durable object storage | Versioned private bucket | No |
@@ -47,4 +52,4 @@ This repository owns CRM hosting, configuration runbooks, and future integration
 - PII handling, access, retention, and deletion;
 - monitoring and operator recovery.
 
-Resend SMTP may be evaluated for Twenty's system email. It must not be assumed to provide Twenty's native mailbox reply sync or sequence analytics; those capabilities require separate validation and likely a supported connected mailbox provider.
+The private email bridge approved in issue #16 delivers Twenty system email through Resend's HTTPS API because Railway Hobby blocks outbound SMTP. Twenty remains the source of truth for send intent, the bridge owns temporary delivery state, and Resend owns provider delivery status after API acceptance. See `docs/email-delivery.md`. This path does not provide Twenty's native mailbox reply sync or sequence analytics; those capabilities require separate validation and a supported connected mailbox provider.

@@ -9,7 +9,7 @@ This deployment deliberately lives outside the Vlair application repository. It 
 - Twenty `v2.27.0`, pinned by immutable multi-architecture image digest
 - Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
 - Amsterdam region (`europe-west4-drams3a`)
-- Public Twenty server; private worker, PostgreSQL, and Redis
+- Public Twenty server; private worker, email bridge, PostgreSQL, and Redis
 - One workspace; `IS_MULTIWORKSPACE_ENABLED=false`
 - Private AWS S3 bucket in an EU region for durable file storage (`STORAGE_TYPE=S_3`)
 
@@ -19,11 +19,13 @@ Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-st
 
 - [`services/server`](services/server): Twenty web/API service and the sole migration/cron owner
 - [`services/worker`](services/worker): background worker with migrations and cron registration disabled
+- [`services/email-bridge`](services/email-bridge): private authenticated SMTP ingress and durable Resend HTTPS delivery
 - [`docs/architecture.md`](docs/architecture.md): topology, boundaries, and workspace model
 - [`docs/bootstrap.md`](docs/bootstrap.md): Railway and S3 setup checklist
 - [`docs/environment.md`](docs/environment.md): secret-safe variable inventory
 - [`docs/backups-and-restore.md`](docs/backups-and-restore.md): recovery policy and drill
 - [`docs/upgrades.md`](docs/upgrades.md): coordinated image upgrade procedure
+- [`docs/email-delivery.md`](docs/email-delivery.md): system-email retry, recovery, rotation, and rollback runbook
 
 Run the repository checks with:
 

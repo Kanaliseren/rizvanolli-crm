@@ -58,12 +58,39 @@ Keep `IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS=true` continuously. Twenty 
 
 Do not copy the password into the runtime command or a public URL. Inject it as a Railway secret and pass the authenticated URL to Twenty through a secret service reference.
 
-## Optional email configuration
+## System email configuration on server and worker
 
-Treat system email and connected-mailbox features as separate concerns. If Resend SMTP is approved for Twenty system messages, validate the exact v2.27.0 settings in a non-production environment before adding `EMAIL_DRIVER`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, and `EMAIL_SMTP_PASSWORD` to both services. The SMTP password is secret.
+Treat system email and connected-mailbox features as separate concerns. Both Twenty services use identical private bridge settings:
+
+| Variable | Value/source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `EMAIL_DRIVER` | Literal `SMTP` | No | Enables Twenty system email |
+| `EMAIL_FROM_ADDRESS` | Literal approved sender address | No | Must exactly match the bridge policy |
+| `EMAIL_FROM_NAME` | Literal approved display name | No | Human-readable sender |
+| `EMAIL_SMTP_HOST` | Railway reference to `email-bridge.RAILWAY_PRIVATE_DOMAIN` | No | Private bridge DNS name |
+| `EMAIL_SMTP_PORT` | Literal `2525` | No | Private bridge SMTP listener |
+| `EMAIL_SMTP_USER` | Railway reference to `email-bridge.SMTP_USERNAME` | No | Dedicated SMTP identity |
+| `EMAIL_SMTP_PASSWORD` | Railway reference to `email-bridge.SMTP_PASSWORD` | Yes | Dedicated SMTP credential |
+| `EMAIL_SMTP_NO_TLS` | Literal `true` | No | Uses Railway's encrypted private network; the bridge does not expose STARTTLS |
+
+Do not place `RESEND_API_KEY` on the server or worker. Do not point Twenty directly at an external SMTP host while the Railway plan blocks SMTP egress.
+
+## Email bridge only
+
+| Variable | Value/source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `PORT` | Literal `8080` | No | Private health listener |
+| `SMTP_PORT` | Literal `2525` | No | Private SMTP listener |
+| `SMTP_USERNAME` | Literal dedicated identity | No | Must match both Twenty services |
+| `SMTP_PASSWORD` | At least 32 cryptographically random bytes | Yes | Must match both Twenty services |
+| `EMAIL_FROM_ADDRESS` | Literal approved verified sender | No | Exact envelope and MIME sender allowlist |
+| `RESEND_API_KEY` | Domain-scoped, send-only Resend key | Yes | HTTPS delivery credential |
+| `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Durable namespaced AOF spool |
+
+The bridge defaults are `MAX_MESSAGE_BYTES=26214400`, `MAX_RECIPIENTS=50`, and `MAX_ATTACHMENTS=20`. Override them only through a reviewed change. Keep the bridge private with no public domain or TCP proxy.
 
 Do not enable Google or Microsoft messaging/calendar variables until their callback URLs, OAuth credentials, permission scopes, and reply-sync behavior have been reviewed. Resend alone does not establish a synced Gmail or Microsoft mailbox.
 
 ## Rotation
 
-Rotate database, Redis, S3, OAuth, and SMTP credentials using provider-specific procedures. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.
+Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.
