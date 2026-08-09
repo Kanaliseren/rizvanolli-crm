@@ -50,7 +50,15 @@ test("operator retry and discard transitions require durable writes", async () =
   const redis = new FakeRedis();
   const outbox = new Outbox(redis);
   await outbox.retryDeadLetter(message.id, 1_000_000);
+  redis.evalResult = "DISCARDED";
   await outbox.discardDeadLetter(message.id);
   assert.equal(redis.calls.filter(([name]) => name === "eval").length, 2);
   assert.equal(redis.calls.filter(([name]) => name === "call").length, 2);
+});
+
+test("operator discard refuses queued and in-flight jobs", async () => {
+  const redis = new FakeRedis();
+  redis.evalResult = "NOT_DEAD";
+  await assert.rejects(new Outbox(redis).discardDeadLetter(message.id), /NOT_DEAD/);
+  assert.equal(redis.calls.some(([name]) => name === "call"), false);
 });

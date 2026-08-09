@@ -78,9 +78,11 @@ return 'QUEUED'
 `;
 
 const ADMIN_DISCARD = `
+if redis.call('EXISTS', KEYS[1]) == 0 then return 'NOT_FOUND' end
+if redis.call('HGET', KEYS[1], 'status') ~= 'dead' then return 'NOT_DEAD' end
 redis.call('DEL', KEYS[1])
 redis.call('ZREM', KEYS[2], ARGV[1])
-return 1
+return 'DISCARDED'
 `;
 
 const toObject = (values) => {
@@ -235,7 +237,8 @@ export class Outbox {
 
   async discardDeadLetter(id) {
     assertJobId(id);
-    await this.redis.eval(ADMIN_DISCARD, 2, key("message", id), key("dead"), id);
+    const result = await this.redis.eval(ADMIN_DISCARD, 2, key("message", id), key("dead"), id);
+    if (result !== "DISCARDED") throw new Error(`Dead-letter discard refused: ${result}`);
     await this.durableWrite();
   }
 }
