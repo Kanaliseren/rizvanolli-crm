@@ -24,7 +24,7 @@ Only the server receives a public Railway domain. PostgreSQL, Redis, the worker,
 | worker | Asynchronous jobs | Stateless | No |
 | email bridge | Authenticated private SMTP ingress, durable spool ownership, Resend HTTPS delivery and retry | Redis AOF until sent or expired | No |
 | PostgreSQL | Canonical Twenty records and configuration | Railway volume | No |
-| Redis | Queue and transient coordination | Replaceable | No |
+| Redis | Queue, coordination, and time-bounded email delivery spool | Authenticated AOF volume; operationally durable but not canonical CRM data | No |
 | AWS S3 | Attachments and other durable object storage | Versioned private bucket | No |
 
 The server starts with Twenty's default production command on port 3000. The worker starts with `yarn worker:prod`. Both run the exact same pinned image. The server is intentionally the only migration and cron owner; the worker disables both behaviors through Railway variables.

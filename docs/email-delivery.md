@@ -26,7 +26,9 @@ To diagnose delivery:
 1. Check the bridge deployment and `/healthz`; an unhealthy response means SMTP readiness, the worker loop, or Redis connectivity failed.
 2. Search bridge logs by the non-PII job hash and inspect only its state/error category.
 3. Inspect Resend delivery status in the provider dashboard. Do not paste message content or recipients into issues or pull requests.
-4. For a dead letter, correct the permanent cause first. Re-trigger the invitation or reset from Twenty. Do not manually replay an ambiguous message after 24 hours because provider idempotency has expired and a duplicate may result.
+4. List metadata-only dead letters with `railway ssh --service email-bridge npm run admin -- list`.
+5. Correct the permanent cause first. Within 23 hours of initial acceptance, retry a known-safe job with `railway ssh --service email-bridge npm run admin -- retry <job-id>`. Discard one with `railway ssh --service email-bridge npm run admin -- discard <job-id>`.
+6. After 23 hours, the bridge refuses replay because provider idempotency is near expiry. Inspect Resend and re-trigger only a confirmed-missing invitation or reset from Twenty.
 
 Twenty v2.27.0 logs but does not propagate a Nodemailer failure to its parent queue job. The durable bridge owns retries after it accepts `DATA`, but it cannot recover a message when Twenty cannot connect to the bridge at all. Monitor bridge health and re-trigger the affected Twenty action after any bridge outage.
 

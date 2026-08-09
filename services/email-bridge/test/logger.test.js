@@ -10,13 +10,13 @@ test("structured logs drop sensitive and unknown fields", () => {
       jobId: "abc",
       recipientAddress: "person@example.com",
       subject: "Reset secret-token",
-      body: "secret-token",
-      apiKey: "secret",
+      body: "test-only-sensitive-body",
+      apiKey: "test-only-sensitive-token",
     },
     (value) => {
       output = value;
     },
   );
   assert.deepEqual(JSON.parse(output), { event: "delivery_succeeded", jobId: "abc" });
-  assert.doesNotMatch(output, /person|Reset|secret/);
+  assert.doesNotMatch(output, /person|Reset|sensitive/);
 });

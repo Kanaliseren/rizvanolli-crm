@@ -18,7 +18,17 @@ export class DeliveryWorker {
     const job = await this.outbox.claim(now);
     if (!job) return false;
     const attempt = Number(job.attempt) + 1;
+    const age = now - Number(job.createdAt);
+    if (age >= MAX_AGE_MS) {
+      await this.outbox.deadLetter(job, { attempt: Number(job.attempt), category: "idempotency_expired", now });
+      logEvent(
+        { attempt: Number(job.attempt), category: "idempotency_expired", event: "delivery_dead", jobId: job.id, status: "dead" },
+        this.writeLog,
+      );
+      return true;
+    }
     const startedAt = Date.now();
+    let providerAccepted = false;
     try {
       await sendWithResend({
         apiKey: this.apiKey,
@@ -26,6 +36,7 @@ export class DeliveryWorker {
         id: job.id,
         payloadJson: job.payload,
       });
+      providerAccepted = true;
       await this.outbox.complete(job);
       logEvent(
         {
@@ -40,9 +51,21 @@ export class DeliveryWorker {
         this.writeLog,
       );
     } catch (error) {
+      if (providerAccepted) {
+        logEvent(
+          {
+            attempt,
+            category: "completion_unconfirmed",
+            event: "delivery_completion_unconfirmed",
+            jobId: job.id,
+            status: "accepted",
+          },
+          this.writeLog,
+        );
+        return true;
+      }
       const deliveryError =
         error instanceof ResendDeliveryError ? error : new ResendDeliveryError("internal_error", true);
-      const age = now - Number(job.createdAt);
       if (!deliveryError.retryable || attempt >= MAX_ATTEMPTS || age >= MAX_AGE_MS) {
         await this.outbox.deadLetter(job, { attempt, category: deliveryError.category, now });
         logEvent(

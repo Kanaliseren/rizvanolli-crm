@@ -7,7 +7,7 @@ Point-in-time recovery (PITR) and an isolated recovery drill are pre-production 
 - PostgreSQL PITR: continuously archive WAL outside the source database volume, retain enough history for the approved recovery point objective, monitor archive failures, and test recovery before customer import.
 - PostgreSQL snapshots: enable Railway volume backups on daily, weekly, and monthly schedules as a secondary recovery layer. Keep retention aligned with contractual and privacy requirements.
 - S3: enable versioning, encryption, and lifecycle retention for non-current objects. Protect the bucket and IAM identity from public access.
-- Redis: persist `/data` for operational resilience, but treat Redis as queue/coordination state rather than the canonical backup source.
+- Redis: persist authenticated AOF on `/data`. Redis is not canonical CRM data, but an accepted email can exist only in its time-bounded bridge spool until Resend accepts it. Monitor AOF health and volume availability as a delivery dependency. Do not restore an old Redis snapshot after Resend's 24-hour idempotency window; replaying an ambiguous delivery can duplicate email. After Redis volume loss, identify the outage window, inspect Resend first, and manually re-trigger only confirmed-missing invitations or resets from Twenty.
 - Configuration: keep non-secret deployment configuration in this repository. Keep secret recovery material in the approved password or secret manager, not Git.
 
 Record and approve the recovery point objective and recovery time objective before production. Alert on failed WAL archival, loss of PITR coverage, failed snapshots, and storage-capacity thresholds.

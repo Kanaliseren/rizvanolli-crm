@@ -45,3 +45,12 @@ test("rejects a reused content id with a different envelope", async () => {
   redis.evalResult = "CONFLICT";
   await assert.rejects(new Outbox(redis).enqueue(message), /envelope conflict/);
 });
+
+test("operator retry and discard transitions require durable writes", async () => {
+  const redis = new FakeRedis();
+  const outbox = new Outbox(redis);
+  await outbox.retryDeadLetter(message.id, 1_000_000);
+  await outbox.discardDeadLetter(message.id);
+  assert.equal(redis.calls.filter(([name]) => name === "eval").length, 2);
+  assert.equal(redis.calls.filter(([name]) => name === "call").length, 2);
+});

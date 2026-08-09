@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ResendDeliveryError, sendWithResend } from "../src/resend.js";
 
+const TEST_API_TOKEN = "test-only-resend-token-not-a-credential";
+
 const response = (status, body = {}, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
 test("sends the exact persisted payload with a stable idempotency key", async () => {
   let request;
   await sendWithResend({
-    apiKey: "secret-key",
+    apiKey: TEST_API_TOKEN,
     id: "abc",
     payloadJson: '{"subject":"Welcome"}',
     fetchImpl: async (url, options) => {
@@ -24,7 +26,7 @@ test("sends the exact persisted payload with a stable idempotency key", async ()
 test("classifies retryable and permanent Resend responses", async () => {
   await assert.rejects(
     sendWithResend({
-      apiKey: "secret",
+      apiKey: TEST_API_TOKEN,
       id: "abc",
       payloadJson: "{}",
       fetchImpl: async () => response(429, { name: "rate_limit_exceeded" }, { "retry-after": "2" }),
@@ -37,7 +39,7 @@ test("classifies retryable and permanent Resend responses", async () => {
   );
   await assert.rejects(
     sendWithResend({
-      apiKey: "secret",
+      apiKey: TEST_API_TOKEN,
       id: "abc",
       payloadJson: "{}",
       fetchImpl: async () => response(422, { name: "invalid_from_address" }),
@@ -49,7 +51,7 @@ test("classifies retryable and permanent Resend responses", async () => {
 test("retries only the concurrent form of an idempotency conflict", async () => {
   await assert.rejects(
     sendWithResend({
-      apiKey: "secret",
+      apiKey: TEST_API_TOKEN,
       id: "abc",
       payloadJson: "{}",
       fetchImpl: async () => response(409, { name: "concurrent_idempotent_requests" }),
@@ -58,7 +60,7 @@ test("retries only the concurrent form of an idempotency conflict", async () => 
   );
   await assert.rejects(
     sendWithResend({
-      apiKey: "secret",
+      apiKey: TEST_API_TOKEN,
       id: "abc",
       payloadJson: "{}",
       fetchImpl: async () => response(409, { name: "invalid_idempotent_request" }),

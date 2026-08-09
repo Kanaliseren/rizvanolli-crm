@@ -16,8 +16,12 @@ const positiveInteger = (environment, name, fallback) => {
 
 export const loadConfig = (environment = process.env) => {
   const fromAddress = required(environment, "EMAIL_FROM_ADDRESS").toLowerCase();
+  const smtpPassword = required(environment, "SMTP_PASSWORD");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fromAddress)) {
     throw new Error("EMAIL_FROM_ADDRESS must be a valid email address");
+  }
+  if (Buffer.byteLength(smtpPassword) < 32) {
+    throw new Error("SMTP_PASSWORD must contain at least 32 bytes");
   }
 
   return Object.freeze({
@@ -28,7 +32,7 @@ export const loadConfig = (environment = process.env) => {
     maxRecipients: positiveInteger(environment, "MAX_RECIPIENTS", 50),
     redisUrl: required(environment, "REDIS_URL"),
     resendApiKey: required(environment, "RESEND_API_KEY"),
-    smtpPassword: required(environment, "SMTP_PASSWORD"),
+    smtpPassword,
     smtpPort: positiveInteger(environment, "SMTP_PORT", 2525),
     smtpUsername: required(environment, "SMTP_USERNAME"),
   });

@@ -7,6 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
+    "admin": "node src/admin.js",
     "start": "node src/index.js",
     "test": "node --test"
   },
