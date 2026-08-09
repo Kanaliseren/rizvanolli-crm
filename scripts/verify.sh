@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+expected_image='twentycrm/twenty:v2.27.0@sha256:61a190e9dda07afc4d3d1b9b53fd1cd8cf23da8dfe4dd1f1176b1cbb0932106e'
+server_dockerfile="$repo_root/services/server/Dockerfile"
+worker_dockerfile="$repo_root/services/worker/Dockerfile"
+
+fail() {
+  printf 'verify: %s\n' "$1" >&2
+  exit 1
+}
+
+for required_file in \
+  "$server_dockerfile" \
+  "$worker_dockerfile" \
+  "$repo_root/services/server/railway.json" \
+  "$repo_root/services/worker/railway.json"; do
+  [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
+done
+
+server_image="$(awk '$1 == "FROM" { print $2 }' "$server_dockerfile")"
+worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
+[[ "$server_image" == "$expected_image" ]] || fail 'server image is not the approved pinned release'
+[[ "$worker_image" == "$expected_image" ]] || fail 'worker image is not the approved pinned release'
+[[ "$server_image" == "$worker_image" ]] || fail 'server and worker image references differ'
+
+grep -Fq 'CMD ["yarn", "worker:prod"]' "$worker_dockerfile" || fail 'worker command is not yarn worker:prod'
+
+if grep -RInE 'twentycrm/twenty:(latest|main|master)(@|$)' \
+  "$repo_root/services" "$repo_root/.github"; then
+  fail 'floating Twenty image reference found'
+fi
+
+if grep -RIn 'preDeployCommand' "$repo_root/services"; then
+  fail 'pre-deploy migrations are prohibited; the server runs migrations at startup'
+fi
+
+if grep -RInE 'STORAGE_TYPE[=:][[:space:]]*local' \
+  "$repo_root/services" "$repo_root/.github"; then
+  fail 'container-local storage configuration found'
+fi
+
+invalid_signup_var='IS_SIGN'"_UP_DISABLED"
+if grep -RIn "$invalid_signup_var" "$repo_root" \
+  --exclude-dir=.git; then
+  fail 'nonexistent signup-disable variable found'
+fi
+
+environment_doc="$repo_root/docs/environment.md"
+for required_setting in \
+  '`NODE_ENV` | Literal `production`' \
+  '`APP_SECRET` | A separate value' \
+  '`STORAGE_TYPE` | Literal `S_3`' \
+  '`IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS` | Literal `true`' \
+  '`LOGIC_FUNCTION_TYPE` | Literal `DISABLED`' \
+  '`CODE_INTERPRETER_TYPE` | Literal `DISABLED`' \
+  '`IS_CONFIG_VARIABLES_IN_DB_ENABLED` | Literal `false`' \
+  '`PORT` | `3000`' \
+  '`NODE_PORT` | `3000`'; do
+  grep -Fq "$required_setting" "$environment_doc" || fail "missing environment baseline: $required_setting"
+done
+
+grep -Fq 'ghcr.io/railwayapp-templates/postgres-ssl:16`' \
+  "$repo_root/docs/bootstrap.md" || fail 'PostgreSQL must use the Railway PITR-compatible major 16 tag'
+if grep -Eq 'postgres-ssl:16\.[0-9]|postgres-ssl:16@sha256' "$repo_root/docs/bootstrap.md"; then
+  fail 'PostgreSQL minor/digest pins are incompatible with Railway PITR'
+fi
+
+redis_image='redis:7.2.15@sha256:6461ca4ac0c5c9d81d53685c3bf76aa81f464a9de6cf3a97b80a1da8d1bb1de4'
+grep -Fq "$redis_image" "$repo_root/docs/bootstrap.md" || fail 'Redis image is not the approved pinned release'
+redis_start_command='/bin/sh -c '\''exec redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction --requirepass "$REDIS_PASSWORD"'\'''
+grep -Fq -- "$redis_start_command" "$repo_root/docs/bootstrap.md" || fail 'Redis start command must use the explicit shell and exec wrapper'
+for redis_setting in \
+  '--appendonly yes' \
+  '--appendfsync everysec' \
+  '--maxmemory-policy noeviction' \
+  '--requirepass "$REDIS_PASSWORD"'; do
+  grep -Fq -- "$redis_setting" "$repo_root/docs/bootstrap.md" || fail "missing Redis runtime setting: $redis_setting"
+done
+
+expected_source_path='/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
+for evidence_doc in "$repo_root/README.md" "$repo_root/docs/bootstrap.md"; do
+  grep -Fq "$expected_source_path" "$evidence_doc" || fail "invalid tagged Twenty source link in ${evidence_doc#"$repo_root/"}"
+done
+
+python3 - "$repo_root" <<'PY'
+import json
+import pathlib
+import sys
+
+root = pathlib.Path(sys.argv[1])
+server = json.loads((root / "services/server/railway.json").read_text())
+worker = json.loads((root / "services/worker/railway.json").read_text())
+
+for name, config in (("server", server), ("worker", worker)):
+    if config.get("build", {}).get("builder") != "DOCKERFILE":
+        raise SystemExit(f"verify: {name} must use the Dockerfile builder")
+    if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
+        raise SystemExit(f"verify: {name} Dockerfile path must be explicit")
+    if "preDeployCommand" in config.get("deploy", {}):
+        raise SystemExit(f"verify: {name} must not define a pre-deploy command")
+    if config.get("deploy", {}).get("restartPolicyType") != "ALWAYS":
+        raise SystemExit(f"verify: {name} restart policy must be ALWAYS")
+    if "restartPolicyMaxRetries" in config.get("deploy", {}):
+        raise SystemExit(f"verify: {name} must not cap restart retries")
+    regions = config.get("deploy", {}).get("multiRegionConfig")
+    if regions != {"europe-west4-drams3a": {"numReplicas": 1}}:
+        raise SystemExit(f"verify: {name} must run one replica in Amsterdam")
+
+if server.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: server health check must be /healthz")
+if "healthcheckPath" in worker.get("deploy", {}):
+    raise SystemExit("verify: worker must not expose an HTTP health check")
+PY
+
+printf 'verify: all static checks passed\n'

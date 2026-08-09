@@ -1,2 +1,34 @@
 # rizvanolli-crm
-Self-hosted Twenty CRM infrastructure and integrations for Rizvanolli companies
+
+Production infrastructure and operating procedures for a self-hosted [Twenty CRM](https://twenty.com/) deployment on Railway.
+
+This deployment deliberately lives outside the Vlair application repository. It uses one Twenty workspace for a shared CRM, where each lead, contact, opportunity, and customer is related to a Twenty `Company`. If an operating company later needs hard access or data isolation, give it a separate workspace or deployment rather than relying on a filter.
+
+## Baseline
+
+- Twenty `v2.27.0`, pinned by immutable multi-architecture image digest
+- Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
+- Amsterdam region (`europe-west4-drams3a`)
+- Public Twenty server; private worker, PostgreSQL, and Redis
+- One workspace; `IS_MULTIWORKSPACE_ENABLED=false`
+- Private AWS S3 bucket in an EU region for durable file storage (`STORAGE_TYPE=S_3`)
+
+Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly sets `forcePathStyle: true`, while Railway Buckets require virtual-hosted-style requests. Railway Buckets also do not provide the versioning, lifecycle, and audit controls required by this baseline. An external private AWS S3 bucket is therefore a hard go-live dependency. Do not fall back to container-local storage: Railway service filesystems are ephemeral.
+
+## Repository map
+
+- [`services/server`](services/server): Twenty web/API service and the sole migration/cron owner
+- [`services/worker`](services/worker): background worker with migrations and cron registration disabled
+- [`docs/architecture.md`](docs/architecture.md): topology, boundaries, and workspace model
+- [`docs/bootstrap.md`](docs/bootstrap.md): Railway and S3 setup checklist
+- [`docs/environment.md`](docs/environment.md): secret-safe variable inventory
+- [`docs/backups-and-restore.md`](docs/backups-and-restore.md): recovery policy and drill
+- [`docs/upgrades.md`](docs/upgrades.md): coordinated image upgrade procedure
+
+Run the repository checks with:
+
+```bash
+./scripts/verify.sh
+```
+
+No credentials belong in Git, pull request text, issue text, or command output. Store secrets only in Railway variables or the relevant provider's secret manager.

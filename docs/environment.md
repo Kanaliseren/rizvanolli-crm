@@ -1,0 +1,69 @@
+# Railway variable inventory
+
+Store values in Railway; this repository intentionally contains names and ownership only. Variables marked **secret** must be sealed and must never appear in Git, issues, pull requests, screenshots, or logs.
+
+## Required on both server and worker
+
+| Variable | Source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `PG_DATABASE_URL` | Railway reference to PostgreSQL's private `DATABASE_URL` | Yes | Canonical database connection |
+| `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Queue and coordination connection |
+| `SERVER_URL` | Final HTTPS URL of the public server | No | Canonical external origin and callback base |
+| `NODE_ENV` | Literal `production` | No | Enables production runtime behavior |
+| `ENCRYPTION_KEY` | At least 32 cryptographically random bytes | Yes | Encrypts sensitive Twenty data; same value on both services |
+| `APP_SECRET` | A separate value of at least 32 cryptographically random bytes | Yes | Application signing secret; same value on both services, never reuse `ENCRYPTION_KEY` |
+| `STORAGE_TYPE` | Literal `S_3` | No | Selects durable object storage using Twenty's canonical enum |
+| `STORAGE_S3_REGION` | AWS bucket region | No | S3 signing region |
+| `STORAGE_S3_NAME` | AWS bucket name | No | S3 bucket target |
+| `STORAGE_S3_ACCESS_KEY_ID` | Dedicated least-privilege IAM credential | Yes | S3 authentication |
+| `STORAGE_S3_SECRET_ACCESS_KEY` | Dedicated least-privilege IAM credential | Yes | S3 authentication |
+| `IS_MULTIWORKSPACE_ENABLED` | Literal `false` | No | Keeps the approved single-workspace model |
+| `IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS` | Literal `true` | No | Restricts new workspace creation to server admins |
+| `LOGIC_FUNCTION_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed logic-function execution |
+| `CODE_INTERPRETER_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed code-interpreter execution |
+| `IS_CONFIG_VARIABLES_IN_DB_ENABLED` | Literal `false` | No | Prevents database values from overriding reviewed environment configuration |
+
+The server and worker must receive identical values for database, Redis, origin, both application secrets, storage, workspace, and execution settings. Generate `ENCRYPTION_KEY` and `APP_SECRET` independently from each other, then reuse each generated value across the two application services. Prefer Railway shared/project variables with service references rather than copying values. With database-backed config disabled, production setting changes are managed through Railway environment variables and the pull-request workflow; server admins cannot override the disabled execution backends in Twenty's database.
+
+For native AWS S3, omit `STORAGE_S3_ENDPOINT`; the AWS SDK selects the regional endpoint. Add that variable only after approving a compatible non-AWS provider. Railway Buckets remain prohibited for this Twenty version.
+
+## Server only
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Tells Railway routing and health checks which port is public |
+| `NODE_PORT` | `3000` | Matches the image listener and Railway health check |
+
+Do not set `DISABLE_DB_MIGRATIONS` or `DISABLE_CRON_JOBS_REGISTRATION` on the server. The server owns both responsibilities.
+
+## Worker only
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `DISABLE_DB_MIGRATIONS` | `true` | Prevents concurrent schema changes |
+| `DISABLE_CRON_JOBS_REGISTRATION` | `true` | Prevents duplicate schedule registration |
+
+The worker has no public domain and does not need `PORT` or `NODE_PORT`.
+
+## Initial workspace and member onboarding
+
+Keep `IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS=true` continuously. Twenty ignores the restriction only during initial empty-instance setup by design, so the first server-admin workspace can be created without changing the variable. Invite every later member from within the workspace; workspace creation is not a member-signup mechanism.
+
+## Redis service secret
+
+| Variable | Scope | Secret | Purpose |
+| --- | --- | --- | --- |
+| `REDIS_PASSWORD` | Redis service only | Yes | Strong generated password passed to Redis `requirepass` |
+| `REDIS_URL` | Server and worker | Yes | Authenticated URL constructed from the private Redis host/port and URL-encoded password |
+
+Do not copy the password into the runtime command or a public URL. Inject it as a Railway secret and pass the authenticated URL to Twenty through a secret service reference.
+
+## Optional email configuration
+
+Treat system email and connected-mailbox features as separate concerns. If Resend SMTP is approved for Twenty system messages, validate the exact v2.27.0 settings in a non-production environment before adding `EMAIL_DRIVER`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `EMAIL_SMTP_HOST`, `EMAIL_SMTP_PORT`, `EMAIL_SMTP_USER`, and `EMAIL_SMTP_PASSWORD` to both services. The SMTP password is secret.
+
+Do not enable Google or Microsoft messaging/calendar variables until their callback URLs, OAuth credentials, permission scopes, and reply-sync behavior have been reviewed. Resend alone does not establish a synced Gmail or Microsoft mailbox.
+
+## Rotation
+
+Rotate database, Redis, S3, OAuth, and SMTP credentials using provider-specific procedures. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.
