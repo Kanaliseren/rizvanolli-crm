@@ -135,6 +135,7 @@ for required_bridge_setting in \
   grep -Fq "$required_bridge_setting" "$environment_doc" || fail "missing email bridge setting: $required_bridge_setting"
 done
 
+(cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)
 
