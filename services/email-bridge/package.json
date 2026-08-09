@@ -1,0 +1,22 @@
+{
+  "name": "rizvanolli-email-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "admin": "node src/admin.js",
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ioredis": "6.0.0",
+    "mailparser": "3.9.15",
+    "smtp-server": "3.19.3"
+  },
+  "devDependencies": {
+    "nodemailer": "9.0.5"
+  }
+}

@@ -40,18 +40,19 @@ Attach a persistent volume to PostgreSQL, enable the snapshot schedule, implemen
 
 ## 3. Create application services
 
-Connect this GitHub repository to two Railway services:
+Connect this GitHub repository to three Railway services:
 
 | Railway service | Root directory | Config file |
 | --- | --- | --- |
 | `server` | `/services/server` | `/services/server/railway.json` |
 | `worker` | `/services/worker` | `/services/worker/railway.json` |
+| `email-bridge` | `/services/email-bridge` | `/services/email-bridge/railway.json` |
 
 Railway does not infer the config-file path from the service root. Set the root directory and Railway config-file path independently for each service exactly as shown, then inspect the resolved deployment settings before deploying.
 
 The current private GitHub repository/plan cannot enforce branch protection. Until the plan or organization is upgraded, production changes use a manual gate: branch from `main`, open a pull request, obtain an independent review, confirm checks pass, manually merge, then deploy from `main`. Do not treat the absence of enforcement as approval to push changes directly.
 
-Do not enable a public domain for the worker. Give the server a generated Railway domain initially; add a custom domain only after health and recovery verification.
+Do not enable a public domain or TCP proxy for the worker or email bridge. Give the server a generated Railway domain initially; add a custom domain only after health and recovery verification.
 
 Set every variable described in `docs/environment.md`. Railway references must point at the private PostgreSQL and Redis services, not public URLs. Generate independent `ENCRYPTION_KEY` and `APP_SECRET` values from at least 32 cryptographically random bytes each; each secret must then have the same value on server and worker. Store both only as secret variables.
 
@@ -69,6 +70,8 @@ Set every variable described in `docs/environment.md`. Railway references must p
 10. From a private diagnostic context, confirm an unauthenticated Redis `PING` is rejected. Authenticate without printing the password, then verify `appendonly=yes`, `appendfsync=everysec`, `maxmemory-policy=noeviction`, AOF persistence health, and `/data` volume attachment.
 11. Confirm PostgreSQL and Redis still have no public endpoints.
 12. In Railway, inspect each service and confirm its root directory, explicit config-file path, resolved Amsterdam region, one replica, and network visibility match this runbook.
+13. Configure and deploy the private email bridge using `docs/email-delivery.md`. Confirm its private `/healthz`, authenticated SMTP rejection/acceptance, Redis AOF durability, and absence of public networking before switching Twenty's email variables.
+14. Deploy the worker and server sequentially with the bridge SMTP variables, then trigger a real Twenty invitation or password reset to a controlled inbox. Confirm bridge acceptance, Resend delivery status, and receipt.
 
 Do not import customer data until S3 verification, a successful database backup, and the first restore drill are complete.
 
@@ -79,6 +82,8 @@ Do not import customer data until S3 verification, a successful database backup,
 - Both application services resolve to Amsterdam with exactly one replica and `ALWAYS` restart policy.
 - Each service shows the expected root directory and explicitly selected Railway config-file path.
 - Only the server has public networking.
+- The private email bridge is healthy, requires SMTP authentication, and has no public domain or TCP proxy.
+- A real Twenty-generated system email has been delivered through the bridge and Resend HTTPS API.
 - Workspace creation is restricted to server admins; new members are invite-only.
 - S3 public access is blocked and file round trips succeed.
 - PITR and an isolated recovery drill have passed.

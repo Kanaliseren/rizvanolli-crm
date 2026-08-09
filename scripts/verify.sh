@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 expected_image='twentycrm/twenty:v2.27.0@sha256:61a190e9dda07afc4d3d1b9b53fd1cd8cf23da8dfe4dd1f1176b1cbb0932106e'
 server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
+bridge_root="$repo_root/services/email-bridge"
+bridge_dockerfile="$bridge_root/Dockerfile"
 
 fail() {
   printf 'verify: %s\n' "$1" >&2
@@ -14,8 +16,11 @@ fail() {
 for required_file in \
   "$server_dockerfile" \
   "$worker_dockerfile" \
+  "$bridge_dockerfile" \
   "$repo_root/services/server/railway.json" \
-  "$repo_root/services/worker/railway.json"; do
+  "$repo_root/services/worker/railway.json" \
+  "$bridge_root/railway.json" \
+  "$bridge_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
 
@@ -26,6 +31,11 @@ worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
 [[ "$server_image" == "$worker_image" ]] || fail 'server and worker image references differ'
 
 grep -Fq 'CMD ["yarn", "worker:prod"]' "$worker_dockerfile" || fail 'worker command is not yarn worker:prod'
+
+expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d'
+bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
+[[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
+grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
 
 if grep -RInE 'twentycrm/twenty:(latest|main|master)(@|$)' \
   "$repo_root/services" "$repo_root/.github"; then
@@ -92,8 +102,9 @@ import sys
 root = pathlib.Path(sys.argv[1])
 server = json.loads((root / "services/server/railway.json").read_text())
 worker = json.loads((root / "services/worker/railway.json").read_text())
+bridge = json.loads((root / "services/email-bridge/railway.json").read_text())
 
-for name, config in (("server", server), ("worker", worker)):
+for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge)):
     if config.get("build", {}).get("builder") != "DOCKERFILE":
         raise SystemExit(f"verify: {name} must use the Dockerfile builder")
     if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
@@ -112,6 +123,20 @@ if server.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: server health check must be /healthz")
 if "healthcheckPath" in worker.get("deploy", {}):
     raise SystemExit("verify: worker must not expose an HTTP health check")
+if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: email bridge health check must be /healthz")
 PY
+
+for required_bridge_setting in \
+  '`SMTP_PASSWORD` | At least 32 cryptographically random bytes' \
+  '`RESEND_API_KEY` | Domain-scoped, send-only Resend key' \
+  '`EMAIL_SMTP_HOST` | Railway reference to `email-bridge.RAILWAY_PRIVATE_DOMAIN`' \
+  '`EMAIL_SMTP_NO_TLS` | Literal `true`'; do
+  grep -Fq "$required_bridge_setting" "$environment_doc" || fail "missing email bridge setting: $required_bridge_setting"
+done
+
+(cd "$bridge_root" && npm ci --ignore-scripts)
+(cd "$bridge_root" && npm test)
+(cd "$bridge_root" && npm audit --omit=dev)
 
 printf 'verify: all static checks passed\n'
