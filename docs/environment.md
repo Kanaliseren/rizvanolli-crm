@@ -91,6 +91,12 @@ The bridge defaults are `MAX_MESSAGE_BYTES=26214400`, `MAX_RECIPIENTS=50`, and `
 
 Do not enable Google or Microsoft messaging/calendar variables until their callback URLs, OAuth credentials, permission scopes, and reply-sync behavior have been reviewed. Resend alone does not establish a synced Gmail or Microsoft mailbox.
 
+## Connected user mailboxes
+
+iCloud mailbox connections are configured by each workspace member under Twenty **Settings -> Accounts**; they are not Railway variables. Twenty stores the connection parameters encrypted with the instance `ENCRYPTION_KEY`. Apple app-specific passwords must be entered only in the authenticated Twenty UI and must never be copied into Railway, Git, issues, pull requests, screenshots, logs, or terminal commands.
+
+The live project currently uses Railway Hobby, which blocks outbound SMTP. Configure iCloud IMAP sync only and keep SMTP disabled. Users send through Apple Mail; Twenty imports the iCloud Inbox and Sent folders. A future direct-send change requires a separately reviewed egress decision and a successful non-production SMTP test. See `docs/mailbox-connections.md`.
+
 ## Rotation
 
 Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.

@@ -13,6 +13,8 @@ Internet -> Twenty server -> PostgreSQL (system of record)
                                           |
                                           +--> Redis (durable email spool)
 
+             Twenty server/worker -> iCloud Mail IMAP (connected user mailbox sync)
+
              Twenty worker -> PostgreSQL, Redis, and S3
 ```
 
@@ -53,3 +55,5 @@ This repository owns CRM hosting, configuration runbooks, and future integration
 - monitoring and operator recovery.
 
 The private email bridge approved in issue #16 delivers Twenty system email through Resend's HTTPS API because Railway Hobby blocks outbound SMTP. Twenty remains the source of truth for send intent, the bridge owns temporary delivery state, and Resend owns provider delivery status after API acceptance. See `docs/email-delivery.md`. This path does not provide Twenty's native mailbox reply sync or sequence analytics; those capabilities require separate validation and a supported connected mailbox provider.
+
+Connected user mailboxes are a separate path. Twenty stores their encrypted connection parameters and synchronizes selected iCloud folders over IMAP. On the current Railway Hobby plan, user-mailbox SMTP is not available, so users continue sending through Apple Mail and Twenty imports both received messages and the iCloud Sent folder. Follow `docs/mailbox-connections.md`; never reuse the system-email bridge for user mailbox traffic.

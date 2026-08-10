@@ -26,6 +26,7 @@ Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-st
 - [`docs/backups-and-restore.md`](docs/backups-and-restore.md): recovery policy and drill
 - [`docs/upgrades.md`](docs/upgrades.md): coordinated image upgrade procedure
 - [`docs/email-delivery.md`](docs/email-delivery.md): system-email retry, recovery, rotation, and rollback runbook
+- [`docs/mailbox-connections.md`](docs/mailbox-connections.md): user mailbox ownership, iCloud IMAP setup, privacy, and verification
 
 Run the repository checks with:
 
