@@ -106,6 +106,18 @@ Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Go
 
 Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
 
+## Private AI provider
+
+| Variable | Scope | Secret | Purpose |
+| --- | --- | --- | --- |
+| `CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only | Yes | Seeds the persistent Codex OAuth document without committing it |
+| `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-5.6 Sol model metadata |
+| `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Selects `cliproxy/gpt-5.6-sol` for fast auto-selection |
+| `AI_MODELS_DEFAULT_SMART` | Server and worker | No | Selects `cliproxy/gpt-5.6-sol` for smart auto-selection |
+| `AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker | No | Makes the reviewed model available to workspaces using recommended models |
+
+Do not set `OPENAI_API_KEY` or a CLIProxy API key on the server or worker. The private proxy must have no public domain, and its OAuth state volume must be mounted at `/root/.cli-proxy-api`. See `docs/ai-provider.md`.
+
 ## Rotation
 
 Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation and `docs/google-connection.md` for Google OAuth rotation and rollback. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.

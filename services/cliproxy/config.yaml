@@ -1,0 +1,23 @@
+host: "0.0.0.0"
+port: 8317
+auth-dir: "/root/.cli-proxy-api"
+
+# The service is reachable only through Railway private networking. Keeping the
+# list empty makes Twenty's private request keyless; never add a public domain.
+api-keys: []
+
+debug: false
+disable-cooling: false
+
+remote-management:
+  allow-remote: false
+  secret-key: ""
+  disable-control-panel: true
+
+payload:
+  override:
+    - models:
+        - name: "gpt-5.6-sol"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "medium"

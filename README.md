@@ -20,6 +20,7 @@ Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-st
 - [`services/server`](services/server): Twenty web/API service and the sole migration/cron owner
 - [`services/worker`](services/worker): background worker with migrations and cron registration disabled
 - [`services/email-bridge`](services/email-bridge): private authenticated SMTP ingress and durable Resend HTTPS delivery
+- [`services/cliproxy`](services/cliproxy): private Codex OAuth proxy for the reviewed Twenty AI model
 - [`docs/architecture.md`](docs/architecture.md): topology, boundaries, and workspace model
 - [`docs/bootstrap.md`](docs/bootstrap.md): Railway and S3 setup checklist
 - [`docs/environment.md`](docs/environment.md): secret-safe variable inventory
@@ -27,6 +28,7 @@ Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-st
 - [`docs/upgrades.md`](docs/upgrades.md): coordinated image upgrade procedure
 - [`docs/email-delivery.md`](docs/email-delivery.md): system-email retry, recovery, rotation, and rollback runbook
 - [`docs/google-connection.md`](docs/google-connection.md): Gmail and Google Calendar OAuth rollout, verification, and rollback runbook
+- [`docs/ai-provider.md`](docs/ai-provider.md): private GPT-5.6 Sol provider rollout, rotation, and rollback runbook
 
 Run the repository checks with:
 
