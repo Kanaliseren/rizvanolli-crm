@@ -135,6 +135,62 @@ for required_bridge_setting in \
   grep -Fq "$required_bridge_setting" "$environment_doc" || fail "missing email bridge setting: $required_bridge_setting"
 done
 
+google_runbook="$repo_root/docs/google-connection.md"
+[[ -f "$google_runbook" ]] || fail 'missing Google connection runbook'
+for required_google_setting in \
+  '`AUTH_GOOGLE_ENABLED` | Literal `false`' \
+  '`AUTH_GOOGLE_CLIENT_ID` | Google Cloud web-client ID' \
+  '`AUTH_GOOGLE_CLIENT_SECRET` | Google Cloud web-client secret' \
+  '`AUTH_GOOGLE_APIS_CALLBACK_URL` | Literal `https://crm.rizvanolli.com/auth/google-apis/get-access-token`' \
+  '`MESSAGING_PROVIDER_GMAIL_ENABLED` | Literal `true`' \
+  '`CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true`'; do
+  grep -Fq "$required_google_setting" "$environment_doc" || fail "missing Google setting: $required_google_setting"
+done
+
+google_api_callback='https://crm.rizvanolli.com/auth/google-apis/get-access-token'
+grep -Fq "$google_api_callback" "$google_runbook" || fail 'Google API callback is not documented'
+if grep -Fq 'https://crm.rizvanolli.com/auth/google/redirect' "$google_runbook"; then
+  fail 'Google SSO redirect must not be authorized by the connected-account rollout'
+fi
+for required_google_scope in \
+  '`email`' \
+  '`profile`' \
+  'https://www.googleapis.com/auth/gmail.readonly' \
+  'https://www.googleapis.com/auth/calendar.events' \
+  'https://www.googleapis.com/auth/profile.emails.read' \
+  'https://www.googleapis.com/auth/gmail.send' \
+  'https://www.googleapis.com/auth/gmail.compose'; do
+  grep -Fq "$required_google_scope" "$google_runbook" || fail "missing Google scope review: $required_google_scope"
+done
+grep -Fq 'they do not disable channels already stored in Twenty' "$google_runbook" || \
+  fail 'Google rollback must distinguish provider flags from existing channel state'
+grep -Fq '`isSyncEnabled=false`' "$google_runbook" || \
+  fail 'Google rollback must disable existing message and calendar channels'
+grep -Fq 'Canonicalize the approved target mailbox and returned handle' "$google_runbook" || \
+  fail 'Google rollout must compare the canonical returned handle to the out-of-band approval'
+grep -Fq 'Specific Google data' "$google_runbook" || \
+  fail 'Google rollout must configure Workspace API Controls for exact scopes'
+grep -Fq 'metadata visibility is not data minimisation' "$google_runbook" || \
+  fail 'Google rollout must disclose full content ingestion and storage'
+grep -Fq 'on the server first' "$google_runbook" || \
+  fail 'Google rollback must close the server connection path first'
+grep -Fq "fetch('/metadata'" "$google_runbook" || \
+  fail 'Google rollback must include an authenticated metadata API procedure'
+grep -Fq "account.provider === 'google'" "$google_runbook" || \
+  fail 'Google rollback must resolve the target connected account by provider'
+grep -Fq 'Expected exactly one active Google account' "$google_runbook" || \
+  fail 'Google rollback must abort on zero or multiple account matches'
+grep -Fq 'connectedAccountId: targetAccount.id' "$google_runbook" || \
+  fail 'Google rollback must scope channel inventory to the target account ID'
+grep -Fq 'let inventory = await loadInventory()' "$google_runbook" || \
+  fail 'Google rollback must provide a refreshable channel inventory'
+grep -Fq 'Refresh the read-back with `inventory = await loadInventory()`' "$google_runbook" || \
+  fail 'Google rollback must refresh channel state immediately after mutation'
+grep -Fq 'refresh again with `inventory = await loadInventory()`' "$google_runbook" || \
+  fail 'Google rollback must refresh channel state after the sync interval'
+grep -Fq 'Do not use Twenty' "$google_runbook" || \
+  fail 'Google rollback must prohibit destructive account removal'
+
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)

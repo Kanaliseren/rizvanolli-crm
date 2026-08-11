@@ -89,8 +89,23 @@ Do not place `RESEND_API_KEY` on the server or worker. Do not point Twenty direc
 
 The bridge defaults are `MAX_MESSAGE_BYTES=26214400`, `MAX_RECIPIENTS=50`, and `MAX_ATTACHMENTS=20`. Override them only through a reviewed change. Keep the bridge private with no public domain or TCP proxy.
 
-Do not enable Google or Microsoft messaging/calendar variables until their callback URLs, OAuth credentials, permission scopes, and reply-sync behavior have been reviewed. Resend alone does not establish a synced Gmail or Microsoft mailbox.
+## Google connected accounts on server and worker
+
+Google SSO remains disabled. Gmail and Google Calendar connected accounts use the same OAuth client on both Twenty services:
+
+| Variable | Value/source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `AUTH_GOOGLE_ENABLED` | Literal `false` | No | Keeps Google sign-in outside this rollout |
+| `AUTH_GOOGLE_CLIENT_ID` | Google Cloud web-client ID | No | Identifies the dedicated Twenty OAuth client |
+| `AUTH_GOOGLE_CLIENT_SECRET` | Google Cloud web-client secret | Yes | Authenticates OAuth code exchange and token refresh |
+| `AUTH_GOOGLE_APIS_CALLBACK_URL` | Literal `https://crm.rizvanolli.com/auth/google-apis/get-access-token` | No | Exact connected-account redirect URI |
+| `MESSAGING_PROVIDER_GMAIL_ENABLED` | Literal `true` | No | Exposes Gmail connection and sync |
+| `CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true` | No | Exposes Google Calendar connection and sync |
+
+Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.27.0 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
+
+Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
 
 ## Rotation
 
-Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.
+Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation and `docs/google-connection.md` for Google OAuth rotation and rollback. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.
