@@ -153,6 +153,8 @@ if grep -Fq 'https://crm.rizvanolli.com/auth/google/redirect' "$google_runbook";
   fail 'Google SSO redirect must not be authorized by the connected-account rollout'
 fi
 for required_google_scope in \
+  '`email`' \
+  '`profile`' \
   'https://www.googleapis.com/auth/gmail.readonly' \
   'https://www.googleapis.com/auth/calendar.events' \
   'https://www.googleapis.com/auth/profile.emails.read' \
@@ -164,6 +166,18 @@ grep -Fq 'they do not disable channels already stored in Twenty' "$google_runboo
   fail 'Google rollback must distinguish provider flags from existing channel state'
 grep -Fq '`isSyncEnabled=false`' "$google_runbook" || \
   fail 'Google rollback must disable existing message and calendar channels'
+grep -Fq 'approved target mailbox supplied out of band' "$google_runbook" || \
+  fail 'Google rollout must compare the returned handle to the out-of-band approval'
+grep -Fq 'Specific Google data' "$google_runbook" || \
+  fail 'Google rollout must configure Workspace API Controls for exact scopes'
+grep -Fq 'metadata visibility is not data minimisation' "$google_runbook" || \
+  fail 'Google rollout must disclose full content ingestion and storage'
+grep -Fq 'on the server first' "$google_runbook" || \
+  fail 'Google rollback must close the server connection path first'
+grep -Fq "fetch('/metadata'" "$google_runbook" || \
+  fail 'Google rollback must include an authenticated metadata API procedure'
+grep -Fq 'Do not use Twenty' "$google_runbook" || \
+  fail 'Google rollback must prohibit destructive account removal'
 
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)

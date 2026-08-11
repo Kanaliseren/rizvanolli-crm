@@ -37,6 +37,19 @@ References: Google's [Gmail scope classifications](https://developers.google.com
 8. Do not add the Google SSO redirect. SSO is a separate authentication change and remains disabled.
 9. Store the generated client secret directly in sealed Railway variables. Never download, commit, paste into a pull request, or print the credential JSON.
 
+## Approved account and Workspace access
+
+The initial connected mailbox must be supplied to the operator through the approved out-of-band change record; do not store a personal address in this repository. Before rollout, confirm that exact account is active in the same Google Workspace organisation as the Cloud project and has both Gmail and Google Calendar services enabled.
+
+An Internal OAuth audience limits who can start consent, but Google Workspace API Controls can still block high-risk Gmail scopes. After creating the OAuth client and before connecting Twenty:
+
+1. In Google Admin, go to **Security → Access and data control → API controls → Manage Third-Party App Access**.
+2. Locate the app by its OAuth client ID and configure **Specific Google data** access for the exact scopes in this runbook.
+3. Apply the rule only to the smallest existing organisational unit or access group containing the approved mailbox. Do not grant the client trusted access across the whole organisation. If no suitably narrow unit or group exists, stop and create a dedicated access group through a reviewed admin change.
+4. Confirm the approved target mailbox can authorize the listed scopes and that an unrelated Workspace account cannot use this client.
+
+Twenty does not implement a mailbox-email allowlist for this provider. Its authenticated callback accepts the Google profile returned for the workspace member who started the flow. Compare the connected-account handle character-for-character with the approved target mailbox supplied out of band before enabling either channel or starting initial sync. Remove any mismatched account before it can sync.
+
 ## Railway rollout
 
 Production configuration is environment-only (`IS_CONFIG_VARIABLES_IN_DB_ENABLED=false`), so the Admin Panel must remain read-only for these values.
@@ -53,24 +66,75 @@ Production configuration is environment-only (`IS_CONFIG_VARIABLES_IN_DB_ENABLED
 
 Connect one designated administrator mailbox before inviting other members:
 
-1. In Twenty, go to **Settings → Accounts → Add account → Continue with Google**.
-2. Select only the approved Google account and review the consent screen against the scope list above.
-3. Start with privacy-preserving settings: metadata-only message visibility, metadata-only calendar visibility, internal-email sync off, contact auto-creation off, and only the required Inbox and Sent folders selected.
-4. Keep broader folders and full-content visibility disabled until the workspace owner approves their data exposure.
-5. Send a single non-sensitive test message to an external test contact, reply from Gmail, and create one non-sensitive calendar event with that contact.
-6. Confirm the outbound message, Gmail reply, and calendar event appear on the expected Twenty record after the sync interval. Twenty's incremental Gmail history sync includes added messages from selected folders, so replies and sent messages are imported without routing through the Resend system-email bridge.
-7. Confirm no internal-only mail or unrelated folders were imported and no unexpected People or Companies were auto-created.
+1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.27.0 imports and stores full message subjects/bodies and calendar event details, and the connected-account owner can see the full content. The visibility setting only limits what other workspace members can read.
+2. In Twenty, go to **Settings → Accounts → Add account → Continue with Google**.
+3. Select only the approved Google account and review the consent screen against the scope list above.
+4. Compare the returned connected-account handle character-for-character with the approved target mailbox supplied out of band before allowing initial sync.
+5. Start with least-visible collaboration settings: metadata-only message visibility, metadata-only calendar visibility, internal-email sync off, contact auto-creation off, and only the required Inbox and Sent folders selected. Keep broader folders and full-content sharing disabled until the workspace owner approves their exposure.
+6. Send a single non-sensitive test message to an external test contact, reply from Gmail, and create one non-sensitive calendar event with that contact.
+7. Confirm the outbound message, Gmail reply, and calendar event appear on the expected Twenty record after the sync interval. Twenty's incremental Gmail history sync includes added messages from selected folders, so replies and sent messages are imported without routing through the Resend system-email bridge.
+8. Confirm no internal-only mail or unrelated folders were imported and no unexpected People or Companies were auto-created.
 
 ## Rollback and rotation
 
 The provider flags control connection availability; they do not disable channels already stored in Twenty. To stop sync while preserving imported CRM records:
 
-1. Inventory every Google connected account in **Settings → Accounts**.
-2. Open each account and disable its Email and Calendar synchronization. Confirm the underlying message and calendar channels report `isSyncEnabled=false` before continuing.
-3. Wait at least one full sync interval and confirm the channels' last-synced timestamps do not advance and no new Gmail messages or calendar events arrive.
-4. Set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the worker, wait for `SUCCESS`, then repeat on the server and wait for `SUCCESS`.
-5. Confirm the Google option no longer appears under **Add account** and existing channel sync remains stopped.
+1. Set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the server first, then wait for `SUCCESS` and confirm **Add account** no longer offers Google. This closes the connection race before channel shutdown.
+2. Sign in to Twenty as the connected-account owner and open the browser developer console on `https://crm.rizvanolli.com`. The v2.27.0 settings UI has no synchronization toggle, so use the authenticated metadata API below. It inventories only the signed-in member's own channels; every connected-account owner must repeat this procedure if the rollout is expanded.
+3. Run this inventory helper. It uses the current Twenty session and prints channel IDs, handles, enablement, and last-sync timestamps, but never prints the access token:
 
-For an emergency cutoff when Twenty is unavailable, revoke the individual account grant in Google Workspace before disabling the provider flags. Revocation prevents token refresh but an issued access token can remain usable until it expires, so verify channel inactivity rather than treating the flag or revocation alone as proof. Disconnecting or revoking an account does not delete records already imported into Twenty.
+   ```js
+   const storedPair = JSON.parse(localStorage.getItem('tokenPairState') ?? 'null');
+   const accessToken = storedPair?.accessOrWorkspaceAgnosticToken?.token;
+   const metadata = async (query, variables = {}) => {
+     const response = await fetch('/metadata', {
+       method: 'POST',
+       credentials: 'include',
+       headers: {
+         'content-type': 'application/json',
+         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+       },
+       body: JSON.stringify({ query, variables }),
+     });
+     const result = await response.json();
+     if (!response.ok || result.errors) throw new Error(JSON.stringify(result.errors ?? result));
+     return result.data;
+   };
+   const inventory = await metadata(`query RollbackInventory {
+     myMessageChannels { id handle type isSyncEnabled syncedAt }
+     myCalendarChannels { id handle isSyncEnabled syncedAt }
+   }`);
+   console.table([
+     ...inventory.myMessageChannels.map((channel) => ({ kind: 'message', ...channel })),
+     ...inventory.myCalendarChannels.map((channel) => ({ kind: 'calendar', ...channel })),
+   ]);
+   ```
+
+4. Stop every inventoried channel whose handle matches the approved target mailbox. Re-check the IDs before running this mutation; do not paste IDs from another workspace or member:
+
+   ```js
+   for (const channel of inventory.myMessageChannels) {
+     await metadata(
+       `mutation StopMessageSync($input: UpdateMessageChannelInput!) {
+         updateMessageChannel(input: $input) { id handle isSyncEnabled syncedAt }
+       }`,
+       { input: { id: channel.id, update: { isSyncEnabled: false } } },
+     );
+   }
+   for (const channel of inventory.myCalendarChannels) {
+     await metadata(
+       `mutation StopCalendarSync($input: UpdateCalendarChannelInput!) {
+         updateCalendarChannel(input: $input) { id handle isSyncEnabled syncedAt }
+       }`,
+       { input: { id: channel.id, update: { isSyncEnabled: false } } },
+     );
+   }
+   ```
+
+5. Run the inventory query again and require every returned channel to report `isSyncEnabled=false`. Record the `syncedAt` values, wait at least one full sync interval, run it again, and require those timestamps not to advance and no new Gmail messages or calendar events to arrive.
+6. Set both provider flags to `false` on the worker and wait for `SUCCESS`.
+7. Confirm existing channel sync remains stopped.
+
+Do not use Twenty's **Remove account** action when imported record preservation is required: v2.27.0 deletes the linked emails and events. For an emergency cutoff when Twenty is unavailable, revoke only the individual Google account grant in Google Workspace before disabling the provider flags. Google-side revocation preserves records already imported into Twenty, but an issued access token can remain usable until it expires, so verify channel inactivity rather than treating the flag or revocation alone as proof.
 
 For client-secret rotation, create the replacement in Google Cloud, update the sealed secret on the worker and verify it, update the server and verify it, then revoke the old secret. Do not change the client ID or redirect URI during a secret-only rotation. Reconnect a test mailbox only if Google invalidates its existing grant.
