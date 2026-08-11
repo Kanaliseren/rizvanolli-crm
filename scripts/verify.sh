@@ -141,8 +141,8 @@ if "healthcheckPath" in worker.get("deploy", {}):
     raise SystemExit("verify: worker must not expose an HTTP health check")
 if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email bridge health check must be /healthz")
-if cliproxy.get("deploy", {}).get("healthcheckPath") != "/healthz":
-    raise SystemExit("verify: CLIProxyAPI health check must be /healthz")
+if cliproxy.get("deploy", {}).get("healthcheckPath") != "/v1/models":
+    raise SystemExit("verify: CLIProxyAPI health check must be /v1/models")
 PY
 
 for required_bridge_setting in \
