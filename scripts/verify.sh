@@ -184,8 +184,10 @@ grep -Fq 'connectedAccountId: targetAccount.id' "$google_runbook" || \
   fail 'Google rollback must scope channel inventory to the target account ID'
 grep -Fq 'let inventory = await loadInventory()' "$google_runbook" || \
   fail 'Google rollback must provide a refreshable channel inventory'
-grep -Fq 'inventory = await loadInventory()' "$google_runbook" || \
-  fail 'Google rollback must refresh channel state before read-back'
+grep -Fq 'Refresh the read-back with `inventory = await loadInventory()`' "$google_runbook" || \
+  fail 'Google rollback must refresh channel state immediately after mutation'
+grep -Fq 'refresh again with `inventory = await loadInventory()`' "$google_runbook" || \
+  fail 'Google rollback must refresh channel state after the sync interval'
 grep -Fq 'Do not use Twenty' "$google_runbook" || \
   fail 'Google rollback must prohibit destructive account removal'
 
