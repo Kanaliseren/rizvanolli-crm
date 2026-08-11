@@ -160,6 +160,10 @@ for required_google_scope in \
   'https://www.googleapis.com/auth/gmail.compose'; do
   grep -Fq "$required_google_scope" "$google_runbook" || fail "missing Google scope review: $required_google_scope"
 done
+grep -Fq 'they do not disable channels already stored in Twenty' "$google_runbook" || \
+  fail 'Google rollback must distinguish provider flags from existing channel state'
+grep -Fq '`isSyncEnabled=false`' "$google_runbook" || \
+  fail 'Google rollback must disable existing message and calendar channels'
 
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)

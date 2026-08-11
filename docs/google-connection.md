@@ -63,6 +63,14 @@ Connect one designated administrator mailbox before inviting other members:
 
 ## Rollback and rotation
 
-To stop new connections and sync while preserving existing CRM records, set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the server and worker, worker first. Wait for both deployments to reach `SUCCESS`. Then revoke the OAuth client or the individual account grant in Google only if required; revocation prevents refresh but does not delete records already imported into Twenty.
+The provider flags control connection availability; they do not disable channels already stored in Twenty. To stop sync while preserving imported CRM records:
+
+1. Inventory every Google connected account in **Settings → Accounts**.
+2. Open each account and disable its Email and Calendar synchronization. Confirm the underlying message and calendar channels report `isSyncEnabled=false` before continuing.
+3. Wait at least one full sync interval and confirm the channels' last-synced timestamps do not advance and no new Gmail messages or calendar events arrive.
+4. Set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the worker, wait for `SUCCESS`, then repeat on the server and wait for `SUCCESS`.
+5. Confirm the Google option no longer appears under **Add account** and existing channel sync remains stopped.
+
+For an emergency cutoff when Twenty is unavailable, revoke the individual account grant in Google Workspace before disabling the provider flags. Revocation prevents token refresh but an issued access token can remain usable until it expires, so verify channel inactivity rather than treating the flag or revocation alone as proof. Disconnecting or revoking an account does not delete records already imported into Twenty.
 
 For client-secret rotation, create the replacement in Google Cloud, update the sealed secret on the worker and verify it, update the server and verify it, then revoke the old secret. Do not change the client ID or redirect URI during a secret-only rotation. Reconnect a test mailbox only if Google invalidates its existing grant.
