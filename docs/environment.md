@@ -101,10 +101,15 @@ Google SSO remains disabled. Gmail and Google Calendar connected accounts use th
 | `AUTH_GOOGLE_APIS_CALLBACK_URL` | Literal `https://crm.rizvanolli.com/auth/google-apis/get-access-token` | No | Exact connected-account redirect URI |
 | `MESSAGING_PROVIDER_GMAIL_ENABLED` | Literal `true` | No | Exposes Gmail connection and sync |
 | `CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true` | No | Exposes Google Calendar connection and sync |
+| `IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED` | Literal `true` | No | Enables provider push subscriptions in addition to polling |
+| `MESSAGING_GMAIL_PUBSUB_TOPIC` | Fully qualified Google Pub/Sub topic name | No | Topic passed to Gmail `users.watch`, in `projects/<project-id>/topics/<topic-id>` form |
+| `MESSAGING_GMAIL_PUBSUB_VERIFICATION_EMAIL` | Dedicated Pub/Sub push-auth service-account email | No | Required OIDC `email` claim for Gmail webhook delivery |
 
 Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.27.0 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
 
 Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
+
+The webhook-subscription flag applies to supported messaging and calendar providers. For this Google rollout, Gmail uses an authenticated Pub/Sub push subscription and Google Calendar sends channel-token-verified notifications directly to Twenty. The Pub/Sub OIDC audience must be exactly `https://crm.rizvanolli.com/webhooks/google/messaging`; keep payload unwrapping disabled because Twenty expects the standard Pub/Sub envelope. Configure the three push settings identically on server and worker even though the public server validates inbound webhook requests.
 
 ## Private AI provider
 
