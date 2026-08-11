@@ -1,6 +1,6 @@
 # Private GPT-5.6 Sol provider
 
-Twenty uses a private CLIProxyAPI service to reach `gpt-5.6-sol` through an approved Codex OAuth account. CLIProxyAPI exposes Low, Medium, High, XHigh, Max, and Ultra reasoning as separate selectable models; Twenty does not store or send an API key.
+Twenty uses a private CLIProxyAPI service to reach `gpt-5.6-sol` through an approved Codex OAuth account. CLIProxyAPI exposes None, Minimal, Low, Medium, High, and XHigh reasoning as separate selectable models; Twenty does not store or send an API key.
 
 ## Boundary and data flow
 
@@ -39,6 +39,22 @@ Set these values identically on the server and worker:
     "baseUrl": "http://cliproxy.railway.internal:8317/v1",
     "models": [
       {
+        "name": "gpt-5.6-sol-none",
+        "label": "GPT-5.6 Sol (None)",
+        "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with no reasoning effort",
+        "contextWindowTokens": 372000,
+        "modalities": ["text", "image"],
+        "supportsReasoning": true
+      },
+      {
+        "name": "gpt-5.6-sol-minimal",
+        "label": "GPT-5.6 Sol (Minimal)",
+        "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with minimal reasoning",
+        "contextWindowTokens": 372000,
+        "modalities": ["text", "image"],
+        "supportsReasoning": true
+      },
+      {
         "name": "gpt-5.6-sol-low",
         "label": "GPT-5.6 Sol (Low)",
         "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with low reasoning",
@@ -66,22 +82,6 @@ Set these values identically on the server and worker:
         "name": "gpt-5.6-sol-xhigh",
         "label": "GPT-5.6 Sol (XHigh)",
         "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with xhigh reasoning",
-        "contextWindowTokens": 372000,
-        "modalities": ["text", "image"],
-        "supportsReasoning": true
-      },
-      {
-        "name": "gpt-5.6-sol-max",
-        "label": "GPT-5.6 Sol (Max)",
-        "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with max reasoning",
-        "contextWindowTokens": 372000,
-        "modalities": ["text", "image"],
-        "supportsReasoning": true
-      },
-      {
-        "name": "gpt-5.6-sol-ultra",
-        "label": "GPT-5.6 Sol (Ultra)",
-        "description": "GPT-5.6 Sol through private CLIProxy Codex OAuth with ultra reasoning",
         "contextWindowTokens": 372000,
         "modalities": ["text", "image"],
         "supportsReasoning": true
