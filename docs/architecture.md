@@ -14,15 +14,18 @@ Internet -> Twenty server -> PostgreSQL (system of record)
                                           +--> Redis (durable email spool)
 
              Twenty worker -> PostgreSQL, Redis, and S3
+
+             Twenty server/worker -> private CLIProxyAPI -> Codex OAuth upstream
 ```
 
-Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, and the email bridge must not receive public TCP or HTTP endpoints.
+Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, the email bridge, and CLIProxyAPI must not receive public TCP or HTTP endpoints.
 
 | Component | Responsibility | Persistence | Public |
 | --- | --- | --- | --- |
 | server | Web UI, API, `/healthz`, database migrations, cron registration | Stateless | Yes |
 | worker | Asynchronous jobs | Stateless | No |
 | email bridge | Authenticated private SMTP ingress, durable spool ownership, Resend HTTPS delivery and retry | Redis AOF until sent or expired | No |
+| CLIProxyAPI | Private OpenAI-compatible gateway using the approved Codex OAuth account | OAuth refresh state on a dedicated Railway volume | No |
 | PostgreSQL | Canonical Twenty records and configuration | Railway volume | No |
 | Redis | Queue, coordination, and time-bounded email delivery spool | Authenticated AOF volume; operationally durable but not canonical CRM data | No |
 | AWS S3 | Attachments and other durable object storage | Versioned private bucket | No |

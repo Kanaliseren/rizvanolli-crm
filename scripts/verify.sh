@@ -7,6 +7,8 @@ server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
 bridge_dockerfile="$bridge_root/Dockerfile"
+cliproxy_root="$repo_root/services/cliproxy"
+cliproxy_dockerfile="$cliproxy_root/Dockerfile"
 
 fail() {
   printf 'verify: %s\n' "$1" >&2
@@ -17,9 +19,13 @@ for required_file in \
   "$server_dockerfile" \
   "$worker_dockerfile" \
   "$bridge_dockerfile" \
+  "$cliproxy_dockerfile" \
   "$repo_root/services/server/railway.json" \
   "$repo_root/services/worker/railway.json" \
   "$bridge_root/railway.json" \
+  "$cliproxy_root/railway.json" \
+  "$cliproxy_root/config.yaml" \
+  "$cliproxy_root/entrypoint.sh" \
   "$bridge_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
@@ -36,6 +42,15 @@ expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
 grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
+
+expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.128@sha256:3f7a734784f4cc2c86f6268929caff1b0c178fe600fdaa12cefe884dc4cae841'
+cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
+[[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
+grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
+grep -Fq '"reasoning.effort": "medium"' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must pin GPT-5.6 Sol to medium reasoning'
+grep -Fq 'disable-control-panel: true' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI management panel must be disabled'
+grep -Fq 'CLIPROXY_AUTH_JSON_B64' "$cliproxy_root/entrypoint.sh" || fail 'CLIProxyAPI OAuth bootstrap is missing'
+sh -n "$cliproxy_root/entrypoint.sh"
 
 if grep -RInE 'twentycrm/twenty:(latest|main|master)(@|$)' \
   "$repo_root/services" "$repo_root/.github"; then
@@ -103,8 +118,9 @@ root = pathlib.Path(sys.argv[1])
 server = json.loads((root / "services/server/railway.json").read_text())
 worker = json.loads((root / "services/worker/railway.json").read_text())
 bridge = json.loads((root / "services/email-bridge/railway.json").read_text())
+cliproxy = json.loads((root / "services/cliproxy/railway.json").read_text())
 
-for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge)):
+for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("cliproxy", cliproxy)):
     if config.get("build", {}).get("builder") != "DOCKERFILE":
         raise SystemExit(f"verify: {name} must use the Dockerfile builder")
     if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
@@ -125,6 +141,8 @@ if "healthcheckPath" in worker.get("deploy", {}):
     raise SystemExit("verify: worker must not expose an HTTP health check")
 if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email bridge health check must be /healthz")
+if cliproxy.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: CLIProxyAPI health check must be /healthz")
 PY
 
 for required_bridge_setting in \
@@ -134,6 +152,26 @@ for required_bridge_setting in \
   '`EMAIL_SMTP_NO_TLS` | Literal `true`'; do
   grep -Fq "$required_bridge_setting" "$environment_doc" || fail "missing email bridge setting: $required_bridge_setting"
 done
+
+ai_runbook="$repo_root/docs/ai-provider.md"
+[[ -f "$ai_runbook" ]] || fail 'missing private AI provider runbook'
+for required_ai_setting in \
+  '`CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only' \
+  '`AI_PROVIDERS` | Server and worker' \
+  '`AI_MODELS_DEFAULT_FAST` | Server and worker' \
+  '`AI_MODELS_DEFAULT_SMART` | Server and worker' \
+  '`AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker'; do
+  grep -Fq "$required_ai_setting" "$environment_doc" || fail "missing AI provider setting: $required_ai_setting"
+done
+grep -Fq 'Twenty does not store or send an API key' "$ai_runbook" || fail 'AI runbook must prohibit a Twenty-side API key'
+if grep -Fq '"apiKey":' "$ai_runbook"; then
+  fail 'Twenty AI provider JSON must not contain an API key field'
+fi
+grep -Fq 'http://cliproxy.railway.internal:8317/v1' "$ai_runbook" || fail 'AI runbook must use the Railway private endpoint'
+grep -Fq '"authType": "credentials"' "$ai_runbook" || fail 'AI provider must include the credential-mode registration marker'
+grep -Fq '"contextWindowTokens": 372000' "$ai_runbook" || fail 'AI provider must document the reviewed model context window'
+grep -Fq 'reasoning effort `medium`' "$ai_runbook" || fail 'AI provider must document medium reasoning'
+grep -Fq 'Do not delete its volume' "$ai_runbook" || fail 'AI rollback must preserve OAuth state by default'
 
 google_runbook="$repo_root/docs/google-connection.md"
 [[ -f "$google_runbook" ]] || fail 'missing Google connection runbook'
