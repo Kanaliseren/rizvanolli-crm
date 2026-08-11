@@ -56,7 +56,6 @@ export class AmiClient extends EventEmitter {
       socket.setTimeout(0);
       this.status.connected = true;
       delete this.status.lastError;
-      this.retryMs = 1_000;
       this.send({
         Action: "Login",
         ActionID: "connector-login",
@@ -132,6 +131,9 @@ export class AmiClient extends EventEmitter {
       this.status.lastFrameAt = Date.now();
       if (frame.ActionID === "connector-login") {
         this.status.authenticated = frame.Response === "Success";
+        if (this.status.authenticated) {
+          this.retryMs = 1_000;
+        }
         if (!this.status.authenticated) {
           this.status.lastError = frame.Message ?? "AMI login rejected";
         }

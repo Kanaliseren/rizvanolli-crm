@@ -22,8 +22,10 @@ if (config.amiEnabled) {
     tls: config.amiTls,
   });
   client.on("frame", (frame: AmiFrame) => {
-    if (frame.Event) {
-      log("info", "AMI probe event", { frame: anonymizeFrame(frame, config.probeHashKey!) });
+    if (frame.Event || frame.Response) {
+      log("info", frame.Event ? "AMI probe event" : "AMI probe response", {
+        frame: anonymizeFrame(frame, config.probeHashKey!),
+      });
     }
   });
   client.on("connectionError", (error: unknown) => {
