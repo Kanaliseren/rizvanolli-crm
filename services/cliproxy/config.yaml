@@ -9,10 +9,6 @@ api-keys: []
 debug: false
 disable-cooling: false
 
-# GPT-5.6 Sol rejects minimal reasoning when the hosted image-generation tool
-# is injected into chat requests. Keep dedicated image endpoints available.
-disable-image-generation: "chat"
-
 remote-management:
   allow-remote: false
   secret-key: ""
@@ -23,10 +19,6 @@ oauth-model-alias:
     - name: "gpt-5.6-sol"
       alias: "gpt-5.6-sol-none"
       display-name: "GPT-5.6 Sol (None)"
-      fork: true
-    - name: "gpt-5.6-sol"
-      alias: "gpt-5.6-sol-minimal"
-      display-name: "GPT-5.6 Sol (Minimal)"
       fork: true
     - name: "gpt-5.6-sol"
       alias: "gpt-5.6-sol-low"
@@ -51,11 +43,6 @@ payload:
           protocol: "codex"
       params:
         "reasoning.effort": "none"
-    - models:
-        - name: "gpt-5.6-sol-minimal"
-          protocol: "codex"
-      params:
-        "reasoning.effort": "minimal"
     - models:
         - name: "gpt-5.6-sol-low"
           protocol: "codex"
