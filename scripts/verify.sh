@@ -47,6 +47,7 @@ expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.128@sha256:3f7a734784f4cc2c86
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
 [[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
 grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
+grep -Fq 'disable-image-generation: "chat"' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI chat requests must not inject the image-generation tool'
 for reasoning_effort in none minimal low medium high xhigh; do
   grep -Fq "alias: \"gpt-5.6-sol-$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort model alias"
   grep -Fq "\"reasoning.effort\": \"$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort payload override"

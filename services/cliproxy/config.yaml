@@ -9,6 +9,10 @@ api-keys: []
 debug: false
 disable-cooling: false
 
+# GPT-5.6 Sol rejects minimal reasoning when the hosted image-generation tool
+# is injected into chat requests. Keep dedicated image endpoints available.
+disable-image-generation: "chat"
+
 remote-management:
   allow-remote: false
   secret-key: ""
