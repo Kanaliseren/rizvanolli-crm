@@ -135,6 +135,32 @@ for required_bridge_setting in \
   grep -Fq "$required_bridge_setting" "$environment_doc" || fail "missing email bridge setting: $required_bridge_setting"
 done
 
+google_runbook="$repo_root/docs/google-connection.md"
+[[ -f "$google_runbook" ]] || fail 'missing Google connection runbook'
+for required_google_setting in \
+  '`AUTH_GOOGLE_ENABLED` | Literal `false`' \
+  '`AUTH_GOOGLE_CLIENT_ID` | Google Cloud web-client ID' \
+  '`AUTH_GOOGLE_CLIENT_SECRET` | Google Cloud web-client secret' \
+  '`AUTH_GOOGLE_APIS_CALLBACK_URL` | Literal `https://crm.rizvanolli.com/auth/google-apis/get-access-token`' \
+  '`MESSAGING_PROVIDER_GMAIL_ENABLED` | Literal `true`' \
+  '`CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true`'; do
+  grep -Fq "$required_google_setting" "$environment_doc" || fail "missing Google setting: $required_google_setting"
+done
+
+google_api_callback='https://crm.rizvanolli.com/auth/google-apis/get-access-token'
+grep -Fq "$google_api_callback" "$google_runbook" || fail 'Google API callback is not documented'
+if grep -Fq 'https://crm.rizvanolli.com/auth/google/redirect' "$google_runbook"; then
+  fail 'Google SSO redirect must not be authorized by the connected-account rollout'
+fi
+for required_google_scope in \
+  'https://www.googleapis.com/auth/gmail.readonly' \
+  'https://www.googleapis.com/auth/calendar.events' \
+  'https://www.googleapis.com/auth/profile.emails.read' \
+  'https://www.googleapis.com/auth/gmail.send' \
+  'https://www.googleapis.com/auth/gmail.compose'; do
+  grep -Fq "$required_google_scope" "$google_runbook" || fail "missing Google scope review: $required_google_scope"
+done
+
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)
