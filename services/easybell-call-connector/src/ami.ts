@@ -7,6 +7,7 @@ export interface AmiClientOptions {
   port: number;
   username: string;
   secret: string;
+  connectTimeoutMs?: number;
   pingIntervalMs?: number;
 }
 
@@ -57,8 +58,12 @@ export class AmiClient extends EventEmitter {
     });
     this.socket = socket;
     socket.setKeepAlive(true, 30_000);
+    socket.setTimeout(this.options.connectTimeoutMs ?? 15_000, () => {
+      socket.destroy(new Error("AMI connection timed out"));
+    });
 
     socket.once("secureConnect", () => {
+      socket.setTimeout(0);
       this.status.connected = true;
       delete this.status.lastError;
       this.retryMs = 1_000;
