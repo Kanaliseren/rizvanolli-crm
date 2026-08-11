@@ -166,8 +166,8 @@ grep -Fq 'they do not disable channels already stored in Twenty' "$google_runboo
   fail 'Google rollback must distinguish provider flags from existing channel state'
 grep -Fq '`isSyncEnabled=false`' "$google_runbook" || \
   fail 'Google rollback must disable existing message and calendar channels'
-grep -Fq 'approved target mailbox supplied out of band' "$google_runbook" || \
-  fail 'Google rollout must compare the returned handle to the out-of-band approval'
+grep -Fq 'Canonicalize the approved target mailbox and returned handle' "$google_runbook" || \
+  fail 'Google rollout must compare the canonical returned handle to the out-of-band approval'
 grep -Fq 'Specific Google data' "$google_runbook" || \
   fail 'Google rollout must configure Workspace API Controls for exact scopes'
 grep -Fq 'metadata visibility is not data minimisation' "$google_runbook" || \
@@ -182,6 +182,10 @@ grep -Fq 'Expected exactly one active Google account' "$google_runbook" || \
   fail 'Google rollback must abort on zero or multiple account matches'
 grep -Fq 'connectedAccountId: targetAccount.id' "$google_runbook" || \
   fail 'Google rollback must scope channel inventory to the target account ID'
+grep -Fq 'let inventory = await loadInventory()' "$google_runbook" || \
+  fail 'Google rollback must provide a refreshable channel inventory'
+grep -Fq 'inventory = await loadInventory()' "$google_runbook" || \
+  fail 'Google rollback must refresh channel state before read-back'
 grep -Fq 'Do not use Twenty' "$google_runbook" || \
   fail 'Google rollback must prohibit destructive account removal'
 

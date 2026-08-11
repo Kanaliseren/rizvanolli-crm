@@ -48,7 +48,7 @@ An Internal OAuth audience limits who can start consent, but Google Workspace AP
 3. Apply the rule only to the smallest existing organisational unit or access group containing the approved mailbox. Do not grant the client trusted access across the whole organisation. If no suitably narrow unit or group exists, stop and create a dedicated access group through a reviewed admin change.
 4. Confirm the approved target mailbox can authorize the listed scopes and that an unrelated Workspace account cannot use this client.
 
-Twenty does not implement a mailbox-email allowlist for this provider. Its authenticated callback accepts the Google profile returned for the workspace member who started the flow. Compare the connected-account handle character-for-character with the approved target mailbox supplied out of band before enabling either channel or starting initial sync. Remove any mismatched account before it can sync.
+Twenty does not implement a mailbox-email allowlist for this provider. Its authenticated callback accepts the Google profile returned for the workspace member who started the flow. Canonicalize the approved target mailbox and returned handle with `trim().toLowerCase()` and require exact equality before enabling either channel or starting initial sync. Remove any mismatched account before it can sync.
 
 ## Railway rollout
 
@@ -69,7 +69,7 @@ Connect one designated administrator mailbox before inviting other members:
 1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.27.0 imports and stores full message subjects/bodies and calendar event details, and the connected-account owner can see the full content. The visibility setting only limits what other workspace members can read.
 2. In Twenty, go to **Settings → Accounts → Add account → Continue with Google**.
 3. Select only the approved Google account and review the consent screen against the scope list above.
-4. Compare the returned connected-account handle character-for-character with the approved target mailbox supplied out of band before allowing initial sync.
+4. Canonicalize the returned connected-account handle and approved target mailbox with `trim().toLowerCase()` and require exact equality before allowing initial sync.
 5. Start with least-visible collaboration settings: metadata-only message visibility, metadata-only calendar visibility, internal-email sync off, contact auto-creation off, and only the required Inbox and Sent folders selected. Keep broader folders and full-content sharing disabled until the workspace owner approves their exposure.
 6. Send a single non-sensitive test message to an external test contact, reply from Gmail, and create one non-sensitive calendar event with that contact.
 7. Confirm the outbound message, Gmail reply, and calendar event appear on the expected Twenty record after the sync interval. Twenty's incremental Gmail history sync includes added messages from selected folders, so replies and sent messages are imported without routing through the Resend system-email bridge.
@@ -115,14 +115,18 @@ The provider flags control connection availability; they do not disable channels
      throw new Error(`Expected exactly one active Google account; found ${matchingAccounts.length}`);
    }
    const targetAccount = matchingAccounts[0];
-   const inventory = await metadata(`query RollbackInventory($connectedAccountId: UUID) {
-     myMessageChannels(connectedAccountId: $connectedAccountId) {
-       id handle type connectedAccountId isSyncEnabled syncedAt
-     }
-     myCalendarChannels(connectedAccountId: $connectedAccountId) {
-       id handle connectedAccountId isSyncEnabled syncedAt
-     }
-   }`, { connectedAccountId: targetAccount.id });
+   const loadInventory = () => metadata(
+     `query RollbackInventory($connectedAccountId: UUID) {
+       myMessageChannels(connectedAccountId: $connectedAccountId) {
+         id handle type connectedAccountId isSyncEnabled syncedAt
+       }
+       myCalendarChannels(connectedAccountId: $connectedAccountId) {
+         id handle connectedAccountId isSyncEnabled syncedAt
+       }
+     }`,
+     { connectedAccountId: targetAccount.id },
+   );
+   let inventory = await loadInventory();
    if (
      [...inventory.myMessageChannels, ...inventory.myCalendarChannels].some(
        (channel) => channel.connectedAccountId !== targetAccount.id,
@@ -155,7 +159,7 @@ The provider flags control connection availability; they do not disable channels
    }
    ```
 
-5. Run the inventory query again and require every returned channel to report `isSyncEnabled=false`. Record the `syncedAt` values, wait at least one full sync interval, run it again, and require those timestamps not to advance and no new Gmail messages or calendar events to arrive.
+5. Refresh the read-back with `inventory = await loadInventory()` and require every returned channel to report `isSyncEnabled=false`. Record the `syncedAt` values, wait at least one full sync interval, refresh again with `inventory = await loadInventory()`, and require those timestamps not to advance and no new Gmail messages or calendar events to arrive.
 6. Set both provider flags to `false` on the worker and wait for `SUCCESS`.
 7. Confirm existing channel sync remains stopped.
 
