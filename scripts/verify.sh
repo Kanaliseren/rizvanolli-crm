@@ -7,6 +7,8 @@ server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
 bridge_dockerfile="$bridge_root/Dockerfile"
+connector_root="$repo_root/services/easybell-call-connector"
+connector_dockerfile="$connector_root/Dockerfile"
 cliproxy_root="$repo_root/services/cliproxy"
 cliproxy_dockerfile="$cliproxy_root/Dockerfile"
 
@@ -19,14 +21,17 @@ for required_file in \
   "$server_dockerfile" \
   "$worker_dockerfile" \
   "$bridge_dockerfile" \
+  "$connector_dockerfile" \
   "$cliproxy_dockerfile" \
   "$repo_root/services/server/railway.json" \
   "$repo_root/services/worker/railway.json" \
   "$bridge_root/railway.json" \
+  "$connector_root/railway.json" \
   "$cliproxy_root/railway.json" \
   "$cliproxy_root/config.yaml" \
   "$cliproxy_root/entrypoint.sh" \
-  "$bridge_root/package-lock.json"; do
+  "$bridge_root/package-lock.json" \
+  "$connector_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
 
@@ -42,6 +47,10 @@ expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
 grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
+
+connector_images="$(awk '$1 == "FROM" { print $2 }' "$connector_dockerfile" | sort -u)"
+[[ "$connector_images" == "$expected_node_image" ]] || fail 'Easybell connector image is not the approved pinned release'
+grep -Fq 'CMD ["node", "dist/index.js"]' "$connector_dockerfile" || fail 'Easybell connector command is not explicit'
 
 expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.128@sha256:3f7a734784f4cc2c86f6268929caff1b0c178fe600fdaa12cefe884dc4cae841'
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
@@ -121,9 +130,10 @@ root = pathlib.Path(sys.argv[1])
 server = json.loads((root / "services/server/railway.json").read_text())
 worker = json.loads((root / "services/worker/railway.json").read_text())
 bridge = json.loads((root / "services/email-bridge/railway.json").read_text())
+connector = json.loads((root / "services/easybell-call-connector/railway.json").read_text())
 cliproxy = json.loads((root / "services/cliproxy/railway.json").read_text())
 
-for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("cliproxy", cliproxy)):
+for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("easybell-call-connector", connector), ("cliproxy", cliproxy)):
     if config.get("build", {}).get("builder") != "DOCKERFILE":
         raise SystemExit(f"verify: {name} must use the Dockerfile builder")
     if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
@@ -144,6 +154,8 @@ if "healthcheckPath" in worker.get("deploy", {}):
     raise SystemExit("verify: worker must not expose an HTTP health check")
 if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email bridge health check must be /healthz")
+if connector.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: Easybell connector health check must be /healthz")
 if cliproxy.get("deploy", {}).get("healthcheckPath") != "/v1/models":
     raise SystemExit("verify: CLIProxyAPI health check must be /v1/models")
 PY
@@ -262,5 +274,9 @@ grep -Fq 'Do not use Twenty' "$google_runbook" || \
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)
+(cd "$connector_root" && npm ci --ignore-scripts)
+(cd "$connector_root" && npm test)
+(cd "$connector_root" && npm run typecheck)
+(cd "$connector_root" && npm audit --omit=dev)
 
 printf 'verify: all static checks passed\n'

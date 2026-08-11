@@ -16,15 +16,18 @@ Internet -> Twenty server -> PostgreSQL (system of record)
              Twenty worker -> PostgreSQL, Redis, and S3
 
              Twenty server/worker -> private CLIProxyAPI -> Codex OAuth upstream
+
+             Easybell AMI <- TLS-only call connector (fixed outbound IPs)
 ```
 
-Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, the email bridge, and CLIProxyAPI must not receive public TCP or HTTP endpoints.
+Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, the email bridge, the Easybell call connector, and CLIProxyAPI must not receive public TCP or HTTP endpoints.
 
 | Component | Responsibility | Persistence | Public |
 | --- | --- | --- | --- |
 | server | Web UI, API, `/healthz`, database migrations, cron registration | Stateless | Yes |
 | worker | Asynchronous jobs | Stateless | No |
 | email bridge | Authenticated private SMTP ingress, durable spool ownership, Resend HTTPS delivery and retry | Redis AOF until sent or expired | No |
+| Easybell call connector | TLS-only outbound AMI stream probe; later reviewed call correlation and CRM upsert | Stateless during probe | No |
 | CLIProxyAPI | Private OpenAI-compatible gateway using the approved Codex OAuth account | OAuth refresh state on a dedicated Railway volume | No |
 | PostgreSQL | Canonical Twenty records and configuration | Railway volume | No |
 | Redis | Queue, coordination, and time-bounded email delivery spool | Authenticated AOF volume; operationally durable but not canonical CRM data | No |
@@ -56,3 +59,5 @@ This repository owns CRM hosting, configuration runbooks, and future integration
 - monitoring and operator recovery.
 
 The private email bridge approved in issue #16 delivers Twenty system email through Resend's HTTPS API because Railway Hobby blocks outbound SMTP. Twenty remains the source of truth for send intent, the bridge owns temporary delivery state, and Resend owns provider delivery status after API acceptance. See `docs/email-delivery.md`. This path does not provide Twenty's native mailbox reply sync or sequence analytics; those capabilities require separate validation and a supported connected mailbox provider.
+
+The Easybell connector approved in issue #28 begins as a privacy-preserving event probe. Railway supplies three static Amsterdam outbound IPv4 addresses for Easybell's allowlist. The connector refuses plaintext AMI and has no inbound public endpoint. Twenty writes remain disabled until controlled call scenarios establish the provider-specific event mapping; without a supported Easybell CDR/history API, calls during connector downtime cannot be guaranteed to reconcile later. See `docs/easybell-call-connector.md`.
