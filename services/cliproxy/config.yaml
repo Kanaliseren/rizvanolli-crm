@@ -17,6 +17,14 @@ remote-management:
 oauth-model-alias:
   codex:
     - name: "gpt-5.6-sol"
+      alias: "gpt-5.6-sol-none"
+      display-name: "GPT-5.6 Sol (None)"
+      fork: true
+    - name: "gpt-5.6-sol"
+      alias: "gpt-5.6-sol-minimal"
+      display-name: "GPT-5.6 Sol (Minimal)"
+      fork: true
+    - name: "gpt-5.6-sol"
       alias: "gpt-5.6-sol-low"
       display-name: "GPT-5.6 Sol (Low)"
       fork: true
@@ -32,17 +40,18 @@ oauth-model-alias:
       alias: "gpt-5.6-sol-xhigh"
       display-name: "GPT-5.6 Sol (XHigh)"
       fork: true
-    - name: "gpt-5.6-sol"
-      alias: "gpt-5.6-sol-max"
-      display-name: "GPT-5.6 Sol (Max)"
-      fork: true
-    - name: "gpt-5.6-sol"
-      alias: "gpt-5.6-sol-ultra"
-      display-name: "GPT-5.6 Sol (Ultra)"
-      fork: true
-
 payload:
   override:
+    - models:
+        - name: "gpt-5.6-sol-none"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "none"
+    - models:
+        - name: "gpt-5.6-sol-minimal"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "minimal"
     - models:
         - name: "gpt-5.6-sol-low"
           protocol: "codex"
@@ -63,13 +72,3 @@ payload:
           protocol: "codex"
       params:
         "reasoning.effort": "xhigh"
-    - models:
-        - name: "gpt-5.6-sol-max"
-          protocol: "codex"
-      params:
-        "reasoning.effort": "max"
-    - models:
-        - name: "gpt-5.6-sol-ultra"
-          protocol: "codex"
-      params:
-        "reasoning.effort": "ultra"
