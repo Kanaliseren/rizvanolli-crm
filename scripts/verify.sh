@@ -156,6 +156,7 @@ done
 ai_runbook="$repo_root/docs/ai-provider.md"
 [[ -f "$ai_runbook" ]] || fail 'missing private AI provider runbook'
 for required_ai_setting in \
+  '`PORT` | CLIProxyAPI only' \
   '`CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only' \
   '`AI_PROVIDERS` | Server and worker' \
   '`AI_MODELS_DEFAULT_FAST` | Server and worker' \

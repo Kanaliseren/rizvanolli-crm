@@ -57,7 +57,7 @@ The `authType` marker is required because Twenty v2.27.0 does not register a bas
 
 1. Create the `cliproxy` service from `services/cliproxy`, using `railway.json` as its config path.
 2. Add a persistent volume mounted at `/root/.cli-proxy-api`.
-3. Seal the approved OAuth document in `CLIPROXY_AUTH_JSON_B64` without printing it.
+3. Set `PORT=8317`, then seal the approved OAuth document in `CLIPROXY_AUTH_JSON_B64` without printing it.
 4. Deploy and confirm terminal `SUCCESS`, `/v1/models` returns 200, and no public domain or TCP proxy exists.
 5. From a service in the same Railway environment, verify `/v1/models` contains `gpt-5.6-sol` and run a minimal chat-completions request.
 6. Set the four reviewed AI variables on both Twenty services and wait for both deployments to reach terminal `SUCCESS`.
