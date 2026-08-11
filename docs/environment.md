@@ -110,6 +110,7 @@ Resend system email and Google connected accounts are separate paths. Resend doe
 
 | Variable | Scope | Secret | Purpose |
 | --- | --- | --- | --- |
+| `PORT` | CLIProxyAPI only | No | Literal `8317`; tells Railway which private port to probe and route |
 | `CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only | Yes | Seeds the persistent Codex OAuth document without committing it |
 | `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-5.6 Sol model metadata |
 | `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Selects `cliproxy/gpt-5.6-sol` for fast auto-selection |
