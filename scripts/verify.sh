@@ -188,7 +188,10 @@ for required_google_setting in \
   '`AUTH_GOOGLE_CLIENT_SECRET` | Google Cloud web-client secret' \
   '`AUTH_GOOGLE_APIS_CALLBACK_URL` | Literal `https://crm.rizvanolli.com/auth/google-apis/get-access-token`' \
   '`MESSAGING_PROVIDER_GMAIL_ENABLED` | Literal `true`' \
-  '`CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true`'; do
+  '`CALENDAR_PROVIDER_GOOGLE_ENABLED` | Literal `true`' \
+  '`IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED` | Literal `true`' \
+  '`MESSAGING_GMAIL_PUBSUB_TOPIC` | Fully qualified Google Pub/Sub topic name' \
+  '`MESSAGING_GMAIL_PUBSUB_VERIFICATION_EMAIL` | Dedicated Pub/Sub push-auth service-account email'; do
   grep -Fq "$required_google_setting" "$environment_doc" || fail "missing Google setting: $required_google_setting"
 done
 
@@ -215,6 +218,26 @@ grep -Fq 'Canonicalize the approved target mailbox and returned handle' "$google
   fail 'Google rollout must compare the canonical returned handle to the out-of-band approval'
 grep -Fq 'Specific Google data' "$google_runbook" || \
   fail 'Google rollout must configure Workspace API Controls for exact scopes'
+grep -Fq 'gmail-api-push@system.gserviceaccount.com' "$google_runbook" || \
+  fail 'Google push rollout must grant Gmail publisher access to the topic'
+grep -Fq 'https://crm.rizvanolli.com/webhooks/google/messaging' "$google_runbook" || \
+  fail 'Google push rollout must document the exact Gmail webhook endpoint and audience'
+grep -Fq 'Payload unwrapping | Disabled' "$google_runbook" || \
+  fail 'Google push rollout must retain the Pub/Sub message envelope'
+grep -Fq -- '--workspace-id <approved-workspace-id>' "$google_runbook" || \
+  fail 'Google push rollout must scope backfill to the approved workspace'
+grep -Fq 'has no provider filter' "$google_runbook" || \
+  fail 'Google push rollout must disclose Google and Microsoft backfill scope'
+grep -Fq -- '--dry-run' "$google_runbook" || \
+  fail 'Google push rollout must dry-run the existing-channel backfill'
+grep -Fq 'one-hour stale threshold' "$google_runbook" || \
+  fail 'Google push rollout must retain polling recovery semantics'
+grep -Fq 'Service Account Token Creator' "$google_runbook" || \
+  fail 'Google push rollout must document least-privilege OIDC token minting'
+grep -Fq 'no supported non-destructive switch back to polling-only operation' "$google_runbook" || \
+  fail 'Google push rollback must disclose the pinned-version renewal limitation'
+grep -Fq 'renewal jobs do not check the flag' "$google_runbook" || \
+  fail 'Google push rollback must not treat the feature flag as a subscription stop'
 grep -Fq 'metadata visibility is not data minimisation' "$google_runbook" || \
   fail 'Google rollout must disclose full content ingestion and storage'
 grep -Fq 'on the server first' "$google_runbook" || \

@@ -37,6 +37,33 @@ References: Google's [Gmail scope classifications](https://developers.google.com
 8. Do not add the Google SSO redirect. SSO is a separate authentication change and remains disabled.
 9. Store the generated client secret directly in sealed Railway variables. Never download, commit, paste into a pull request, or print the credential JSON.
 
+## Google push preparation
+
+Twenty v2.27.0 supports provider push notifications on top of its polling recovery path. The single feature flag covers both Gmail and Google Calendar: Gmail uses Google Cloud Pub/Sub, while Calendar creates a direct watch on Twenty's public callback. Do not change the hard-coded five-minute list-fetch schedules or maintain a custom Twenty image for one-minute polling.
+
+Prepare Gmail Pub/Sub in the same dedicated Google Cloud project as the OAuth client:
+
+1. Enable the **Cloud Pub/Sub API**.
+2. Create a topic named `twenty-gmail-notifications`. Its fully qualified name will be `projects/<project-id>/topics/twenty-gmail-notifications`.
+3. On that topic, grant **Pub/Sub Publisher** (`roles/pubsub.publisher`) to Google's Gmail publishing identity `gmail-api-push@system.gserviceaccount.com`. If domain-restricted sharing blocks this Google-managed identity, add the narrow documented policy exception rather than weakening the organisation policy globally.
+4. Create a dedicated user-managed service account named `twenty-gmail-push`. Do not grant it project-wide application roles; it exists only to identify authenticated push requests.
+5. Allow the Google-managed Pub/Sub service agent `service-<project-number>@gcp-sa-pubsub.iam.gserviceaccount.com` to mint OIDC tokens for `twenty-gmail-push` by granting **Service Account Token Creator** (`roles/iam.serviceAccountTokenCreator`) on that user-managed service account. The operator creating the subscription also needs `iam.serviceAccounts.actAs` on it.
+6. Create a subscription named `twenty-gmail-webhook` on the topic with **Push** delivery and these exact settings:
+
+   | Setting | Value |
+   | --- | --- |
+   | Endpoint URL | `https://crm.rizvanolli.com/webhooks/google/messaging` |
+   | Enable authentication | Yes |
+   | Service account | The dedicated `twenty-gmail-push` service account |
+   | Audience | `https://crm.rizvanolli.com/webhooks/google/messaging` |
+   | Payload unwrapping | Disabled |
+
+7. Record the fully qualified topic name and the dedicated service-account email in the approved out-of-band change record. They are configuration identifiers, not credentials, but do not substitute the Gmail publishing identity or the Pub/Sub service agent for the dedicated push-auth service account.
+
+The authenticated push subscription is mandatory. Twenty verifies the Google-signed OIDC token's signature, exact audience, `email_verified=true`, and exact service-account email before accepting a Gmail notification. Google requires `gmail-api-push@system.gserviceaccount.com` to publish to the topic, and a successful Gmail watch sends an immediate notification. Keep the subscription's standard Pub/Sub message envelope because Twenty reads the base64-encoded Gmail notification from `message.data`.
+
+References: Google's [Gmail push guide](https://developers.google.com/workspace/gmail/api/guides/push), [authenticated Pub/Sub push guide](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions), and Twenty's tagged [Gmail notification verifier](https://github.com/twentyhq/twenty/blob/66e0f620bcfd85daadab293d9cf3660ec2114f4b/packages/twenty-server/src/modules/connected-account-sync-webhooks/drivers/google/google-messaging-notification.handler.ts#L100-L142).
+
 ## Approved account and Workspace access
 
 The initial connected mailbox must be supplied to the operator through the approved out-of-band change record; do not store a personal address in this repository. Before rollout, confirm that exact account is active in the same Google Workspace organisation as the Cloud project and has both Gmail and Google Calendar services enabled.
@@ -61,6 +88,46 @@ Production configuration is environment-only (`IS_CONFIG_VARIABLES_IN_DB_ENABLED
 5. Apply the identical six variables to the server.
 6. Wait for the server deployment to reach `SUCCESS`; verify `GET /healthz`, the public domain, and the Admin Panel's read-only Google values.
 7. Confirm the Google account option appears at **Settings → Accounts → Add account**. Do not enable `AUTH_GOOGLE_ENABLED` or change login behavior.
+
+## Push-subscription rollout
+
+Run this only after the Google push preparation is complete and this runbook change is reviewed and merged. With database-backed configuration disabled, apply the three push variables from `docs/environment.md` identically to worker and server.
+
+1. Confirm `POST https://crm.rizvanolli.com/webhooks/google/messaging` reaches Twenty. An unauthenticated probe must be rejected by the application; a Railway routing error or success response is a stop condition.
+2. Set the fully qualified topic, dedicated push-auth service-account email, and `IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED=true` on the worker in one Railway variable change.
+3. Wait for the worker deployment to reach `SUCCESS`; require one healthy replica and no webhook-subscription configuration errors in bounded logs.
+4. Apply the identical three variables to the server in one Railway variable change.
+5. Wait for the server deployment to reach `SUCCESS`; require one healthy replica and verify `GET /healthz` succeeds.
+6. For channels created after the flag is enabled, connect the approved Google account normally. Twenty creates Gmail and primary-calendar subscriptions after the first ordinary sync.
+7. For an existing connected account, inventory the workspace's connected-account providers and require every eligible account to be Google. Stop if any Microsoft account exists: the upstream command supports Google and Microsoft but has no provider filter. Resolve the single approved workspace ID from the operator inventory, then run the backfill against only that workspace in dry-run mode:
+
+   ```sh
+   yarn command:prod connected-account:create-webhook-subscription \
+     --workspace-id <approved-workspace-id> \
+     --dry-run
+   ```
+
+   Review the eligible messaging/calendar counts against the Google-only inventory. Then rerun the same workspace-scoped command without `--dry-run`. The command queues eligible channels with two-second staggering and skips channels already marked active; do not rerun it while the first batch is still being processed.
+8. Verify bounded server and worker logs show successful Gmail and Calendar subscription creation with no signature, audience, IAM, or provider errors. Do not print OAuth tokens, message bodies, connected-account handles, or workspace IDs into the change record.
+9. Send one non-sensitive Gmail test message and create one non-sensitive primary-calendar event. Record provider-change-to-Twenty latency, and verify each record appears without waiting for the normal five-minute discovery window.
+10. Confirm the Gmail push subscription has acknowledged delivery and no growing unacknowledged-message backlog. Keep the five-minute schedules: Twenty skips healthy webhook-backed channels and uses polling after a one-hour stale threshold as recovery.
+
+Gmail normally notifies within seconds, but notification delivery can be delayed or dropped and Twenty's import stage can add up to about one minute. This is near-real-time rather than a strict real-time guarantee. Gmail watches expire within seven days and Calendar watches use a seven-day TTL; Twenty renews them hourly within its renewal window while this feature remains enabled.
+
+## Push rollback
+
+Before the backfill or any new channel creates an active subscription, rollback is reversible: set `IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED=false` on the server and worker, wait for both deployments to reach `SUCCESS`, and remove the two Pub/Sub identifier variables. Delete only `twenty-gmail-webhook` if the Google resources are no longer needed.
+
+After a channel has an active subscription, Twenty v2.27.0 has no supported non-destructive switch back to polling-only operation. The feature flag gates initial subscription creation, but the server always registers the hourly renewal cron and the renewal jobs do not check the flag. Disabling the flag alone therefore does not stop existing Gmail or Calendar watches from renewing. Do not claim rollback success based only on the environment variable.
+
+For an emergency cutoff that preserves imported CRM records:
+
+1. Delete only the `twenty-gmail-webhook` Pub/Sub subscription to stop Gmail delivery. Preserve the topic until the incident is resolved.
+2. Revoke the individual connected Google account's OAuth grant in Google Workspace. This prevents token refresh, so Twenty cannot renew provider watches or fetch new data after the already-issued access token expires. Do not use Twenty's **Remove account** action because it deletes linked emails and events.
+3. Set `IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED=false` on the server and wait for `SUCCESS`, then on the worker and wait for `SUCCESS`. This prevents new channels from creating subscriptions but is not the mechanism that stops active ones.
+4. Account for the issued access token remaining usable until its expiry. Then verify the connected account becomes authentication-failed, subscription renewals fail closed, `syncedAt` no longer advances, and no new Gmail messages or Calendar events arrive. Existing Calendar callbacks can continue until their seven-day TTL expires, but provider fetches must fail after the access token can no longer be refreshed.
+
+This emergency cutoff also stops polling. Restoring polling-only sync while retaining the connected account and imported records requires an upstream-supported subscription-stop/status-transition command or a separately reviewed database maintenance procedure; neither is part of this rollout. Treat that limitation as a production approval gate before executing the backfill.
 
 ## Initial account connection
 
