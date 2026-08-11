@@ -1,6 +1,7 @@
 export interface Config {
   port: number;
   amiEnabled: boolean;
+  amiTls: boolean;
   amiHost: string;
   amiPort: number;
   amiUsername?: string;
@@ -34,8 +35,10 @@ export function loadConfig(): Config {
   const amiEnabled = parseBoolean("AMI_CONNECT_ENABLED", false);
   const amiTls = parseBoolean("AMI_TLS", true);
 
-  if (!amiTls) {
-    throw new Error("Plaintext AMI is disabled; AMI_TLS must remain true");
+  if (!amiTls && optional("AMI_ALLOW_PLAINTEXT") !== "I_UNDERSTAND") {
+    throw new Error(
+      "Plaintext AMI requires AMI_ALLOW_PLAINTEXT=I_UNDERSTAND",
+    );
   }
 
   const amiUsername = optional("AMI_USERNAME");
@@ -60,6 +63,7 @@ export function loadConfig(): Config {
   return {
     port: parsePort("PORT", 8080),
     amiEnabled,
+    amiTls,
     amiHost: optional("AMI_HOST") ?? "jarvis.easybell.de",
     amiPort: parsePort("AMI_PORT", 5039),
     staleAfterMs,

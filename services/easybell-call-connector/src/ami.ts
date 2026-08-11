@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import net from "node:net";
 import tls from "node:tls";
 import { AmiFrameDecoder, type AmiFrame } from "./frames.js";
 
@@ -7,6 +8,7 @@ export interface AmiClientOptions {
   port: number;
   username: string;
   secret: string;
+  tls: boolean;
   connectTimeoutMs?: number;
   pingIntervalMs?: number;
 }
@@ -19,7 +21,7 @@ export interface AmiStatus {
 }
 
 export class AmiClient extends EventEmitter {
-  private socket?: tls.TLSSocket;
+  private socket?: net.Socket;
   private readonly decoder = new AmiFrameDecoder();
   private reconnectTimer?: NodeJS.Timeout;
   private pingTimer?: NodeJS.Timeout;
@@ -50,19 +52,7 @@ export class AmiClient extends EventEmitter {
 
   private connect(): void {
     this.decoder.reset();
-    const socket = tls.connect({
-      host: this.options.host,
-      port: this.options.port,
-      servername: this.options.host,
-      rejectUnauthorized: true,
-    });
-    this.socket = socket;
-    socket.setKeepAlive(true, 30_000);
-    socket.setTimeout(this.options.connectTimeoutMs ?? 15_000, () => {
-      socket.destroy(new Error("AMI connection timed out"));
-    });
-
-    socket.once("secureConnect", () => {
+    const connected = () => {
       socket.setTimeout(0);
       this.status.connected = true;
       delete this.status.lastError;
@@ -78,6 +68,26 @@ export class AmiClient extends EventEmitter {
         this.send({ Action: "Ping", ActionID: `ping-${Date.now()}` });
       }, this.options.pingIntervalMs ?? 30_000);
       this.emit("status", this.getStatus());
+    };
+
+    const socket = this.options.tls
+      ? tls.connect(
+          {
+            host: this.options.host,
+            port: this.options.port,
+            servername: this.options.host,
+            rejectUnauthorized: true,
+          },
+          connected,
+        )
+      : net.createConnection(
+          { host: this.options.host, port: this.options.port },
+          connected,
+        );
+    this.socket = socket;
+    socket.setKeepAlive(true, 30_000);
+    socket.setTimeout(this.options.connectTimeoutMs ?? 15_000, () => {
+      socket.destroy(new Error("AMI connection timed out"));
     });
 
     socket.on("data", (chunk) => this.consume(chunk.toString("utf8")));

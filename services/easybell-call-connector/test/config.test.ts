@@ -6,6 +6,7 @@ const managed = [
   "PORT",
   "AMI_CONNECT_ENABLED",
   "AMI_TLS",
+  "AMI_ALLOW_PLAINTEXT",
   "AMI_HOST",
   "AMI_PORT",
   "AMI_USERNAME",
@@ -35,6 +36,7 @@ test("defaults to a disabled TLS-only probe", () => {
   withEnvironment({}, () => {
     const config = loadConfig();
     assert.equal(config.amiEnabled, false);
+    assert.equal(config.amiTls, true);
     assert.equal(config.amiHost, "jarvis.easybell.de");
     assert.equal(config.amiPort, 5039);
   });
@@ -42,8 +44,15 @@ test("defaults to a disabled TLS-only probe", () => {
 
 test("refuses plaintext AMI", () => {
   withEnvironment({ AMI_TLS: "false" }, () => {
-    assert.throws(() => loadConfig(), /Plaintext AMI is disabled/);
+    assert.throws(() => loadConfig(), /AMI_ALLOW_PLAINTEXT=I_UNDERSTAND/);
   });
+});
+
+test("allows plaintext only with the explicit acknowledgement", () => {
+  withEnvironment(
+    { AMI_TLS: "false", AMI_ALLOW_PLAINTEXT: "I_UNDERSTAND" },
+    () => assert.equal(loadConfig().amiTls, false),
+  );
 });
 
 test("requires probe secrets only when connection is enabled", () => {

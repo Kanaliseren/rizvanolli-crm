@@ -10,7 +10,7 @@ The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://git
 - No public domain and no TCP proxy.
 - Railway Static Outbound IPs enabled; every assigned IPv4 address must be on Easybell's allowlist.
 - `AMI_CONNECT_ENABLED=false` until the allowlist and credentials have been configured.
-- TLS only. The service refuses `AMI_TLS=false`; there is no automatic plaintext fallback.
+- TLS by default. Plaintext requires both `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`; there is no automatic fallback.
 - `/healthz` is liveness and remains healthy while the connector is staged. `/readyz` returns 503 until AMI is authenticated and the frame stream is fresh.
 
 Enabling or changing Railway Static Outbound IPs requires a redeploy before egress uses the assignment. Recheck the Railway static-IP status after the redeploy and keep the Easybell allowlist synchronized with all returned addresses.
@@ -22,11 +22,12 @@ Enabling or changing Railway Static Outbound IPs requires a redeploy before egre
 3. Add all assigned IPv4 addresses to Easybell's AMI allowlist.
 4. Generate a dedicated read-only AMI credential when Easybell supports that scope. Store it only as sealed Railway variables.
 5. Set `AMI_USERNAME`, `AMI_SECRET`, and a cryptographically random `PROBE_HASH_KEY` of at least 32 bytes.
-6. Set `AMI_CONNECT_ENABLED=true` and redeploy.
-7. Confirm `/readyz` is healthy and the logs contain anonymized event names only.
-8. Perform controlled inbound answered/missed, outbound answered/busy/unanswered, transfer, parallel-ring, and forward scenarios.
-9. Document the event mapping without copying raw identifiers or telephone numbers.
-10. Implement and review the idempotent Redis/Twenty mapping in a follow-up change before enabling CRM writes.
+6. Keep `AMI_TLS=true` unless an operator has explicitly approved a plaintext provider test. For that test only, set `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`.
+7. Set `AMI_CONNECT_ENABLED=true` and redeploy.
+8. Confirm `/readyz` is healthy and the logs contain anonymized event names only.
+9. Perform controlled inbound answered/missed, outbound answered/busy/unanswered, transfer, parallel-ring, and forward scenarios.
+10. Document the event mapping without copying raw identifiers or telephone numbers.
+11. Implement and review the idempotent Redis/Twenty mapping in a follow-up change before enabling CRM writes.
 
 Do not infer final call state from the first `Hangup`: transfers and parallel ringing can create multiple channel legs. Do not create People from telephone numbers. Only link a Call when one normalized Person phone number matches; leave zero or multiple matches unlinked.
 

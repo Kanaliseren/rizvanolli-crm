@@ -11,11 +11,15 @@ const config = loadConfig();
 let client: AmiClient | undefined;
 
 if (config.amiEnabled) {
+  if (!config.amiTls) {
+    log("warn", "AMI plaintext transport explicitly enabled");
+  }
   client = new AmiClient({
     host: config.amiHost,
     port: config.amiPort,
     username: config.amiUsername!,
     secret: config.amiSecret!,
+    tls: config.amiTls,
   });
   client.on("frame", (frame: AmiFrame) => {
     if (frame.Event) {
