@@ -13,6 +13,7 @@ Twenty server/worker
 
 - Keep `cliproxy` private. Do not add a Railway public domain or TCP proxy.
 - Keep `api-keys: []`. The private Railway network is the inbound trust boundary.
+- Keep `disable-image-generation: "chat"` so Minimal reasoning remains valid. This stops CLIProxy's hosted image-generation tool injection on chat endpoints while leaving dedicated image endpoints available; it does not remove image inputs from the configured models.
 - Store the base64-encoded Codex OAuth document only in the sealed `CLIPROXY_AUTH_JSON_B64` Railway variable on `cliproxy`.
 - Mount a persistent Railway volume at `/root/.cli-proxy-api` so refreshed OAuth state survives deploys and restarts.
 - Do not set `OPENAI_API_KEY` or any CLIProxy API key on Twenty.
