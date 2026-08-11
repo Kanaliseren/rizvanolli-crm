@@ -27,6 +27,12 @@ if (config.amiEnabled) {
       error: error instanceof Error ? error.message : "unknown connection error",
     });
   });
+  client.on("status", (status: { connected: boolean; authenticated: boolean }) => {
+    log("info", "AMI connection status changed", {
+      connected: status.connected,
+      authenticated: status.authenticated,
+    });
+  });
   client.start();
 } else {
   log("info", "AMI connector staged with outbound connection disabled");
