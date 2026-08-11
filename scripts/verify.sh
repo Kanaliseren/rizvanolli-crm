@@ -176,6 +176,12 @@ grep -Fq 'on the server first' "$google_runbook" || \
   fail 'Google rollback must close the server connection path first'
 grep -Fq "fetch('/metadata'" "$google_runbook" || \
   fail 'Google rollback must include an authenticated metadata API procedure'
+grep -Fq "account.provider === 'google'" "$google_runbook" || \
+  fail 'Google rollback must resolve the target connected account by provider'
+grep -Fq 'Expected exactly one active Google account' "$google_runbook" || \
+  fail 'Google rollback must abort on zero or multiple account matches'
+grep -Fq 'connectedAccountId: targetAccount.id' "$google_runbook" || \
+  fail 'Google rollback must scope channel inventory to the target account ID'
 grep -Fq 'Do not use Twenty' "$google_runbook" || \
   fail 'Google rollback must prohibit destructive account removal'
 

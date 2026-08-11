@@ -100,17 +100,41 @@ The provider flags control connection availability; they do not disable channels
      if (!response.ok || result.errors) throw new Error(JSON.stringify(result.errors ?? result));
      return result.data;
    };
-   const inventory = await metadata(`query RollbackInventory {
-     myMessageChannels { id handle type isSyncEnabled syncedAt }
-     myCalendarChannels { id handle isSyncEnabled syncedAt }
+   const approvedTargetMailbox = prompt('Approved target mailbox')?.trim().toLowerCase();
+   if (!approvedTargetMailbox) throw new Error('Approved target mailbox is required');
+   const accountData = await metadata(`query RollbackAccounts {
+     myConnectedAccounts { id handle provider archivedAt }
    }`);
+   const matchingAccounts = accountData.myConnectedAccounts.filter(
+     (account) =>
+       account.provider === 'google' &&
+       account.handle.toLowerCase() === approvedTargetMailbox &&
+       account.archivedAt === null,
+   );
+   if (matchingAccounts.length !== 1) {
+     throw new Error(`Expected exactly one active Google account; found ${matchingAccounts.length}`);
+   }
+   const targetAccount = matchingAccounts[0];
+   const inventory = await metadata(`query RollbackInventory($connectedAccountId: UUID) {
+     myMessageChannels(connectedAccountId: $connectedAccountId) {
+       id handle type connectedAccountId isSyncEnabled syncedAt
+     }
+     myCalendarChannels(connectedAccountId: $connectedAccountId) {
+       id handle connectedAccountId isSyncEnabled syncedAt
+     }
+   }`, { connectedAccountId: targetAccount.id });
+   if (
+     [...inventory.myMessageChannels, ...inventory.myCalendarChannels].some(
+       (channel) => channel.connectedAccountId !== targetAccount.id,
+     )
+   ) throw new Error('Inventory returned a channel from another account');
    console.table([
      ...inventory.myMessageChannels.map((channel) => ({ kind: 'message', ...channel })),
      ...inventory.myCalendarChannels.map((channel) => ({ kind: 'calendar', ...channel })),
    ]);
    ```
 
-4. Stop every inventoried channel whose handle matches the approved target mailbox. Re-check the IDs before running this mutation; do not paste IDs from another workspace or member:
+4. Stop only the channels in the filtered inventory. Re-check that the printed handle and `connectedAccountId` match the one active Google account resolved above before running this mutation; do not paste IDs from another workspace or member:
 
    ```js
    for (const channel of inventory.myMessageChannels) {
