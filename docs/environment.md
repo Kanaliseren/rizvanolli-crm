@@ -113,9 +113,9 @@ Resend system email and Google connected accounts are separate paths. Resend doe
 | `PORT` | CLIProxyAPI only | No | Literal `8317`; tells Railway which private port to probe and route |
 | `CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only | Yes | Seeds the persistent Codex OAuth document without committing it |
 | `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-5.6 Sol model metadata |
-| `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Selects `cliproxy/gpt-5.6-sol` for fast auto-selection |
-| `AI_MODELS_DEFAULT_SMART` | Server and worker | No | Selects `cliproxy/gpt-5.6-sol` for smart auto-selection |
-| `AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker | No | Makes the reviewed model available to workspaces using recommended models |
+| `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Selects the Low reasoning variant for fast auto-selection |
+| `AI_MODELS_DEFAULT_SMART` | Server and worker | No | Selects the High reasoning variant for smart auto-selection |
+| `AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker | No | Makes all six reviewed reasoning variants available to workspaces using recommended models |
 
 Do not set `OPENAI_API_KEY` or a CLIProxy API key on the server or worker. The private proxy must have no public domain, and its OAuth state volume must be mounted at `/root/.cli-proxy-api`. See `docs/ai-provider.md`.
 

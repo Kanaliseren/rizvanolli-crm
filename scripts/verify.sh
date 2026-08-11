@@ -47,7 +47,10 @@ expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.128@sha256:3f7a734784f4cc2c86
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
 [[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
 grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
-grep -Fq '"reasoning.effort": "medium"' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must pin GPT-5.6 Sol to medium reasoning'
+for reasoning_effort in low medium high xhigh max ultra; do
+  grep -Fq "alias: \"gpt-5.6-sol-$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort model alias"
+  grep -Fq "\"reasoning.effort\": \"$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort payload override"
+done
 grep -Fq 'disable-control-panel: true' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI management panel must be disabled'
 grep -Fq 'CLIPROXY_AUTH_JSON_B64' "$cliproxy_root/entrypoint.sh" || fail 'CLIProxyAPI OAuth bootstrap is missing'
 sh -n "$cliproxy_root/entrypoint.sh"
@@ -171,7 +174,10 @@ fi
 grep -Fq 'http://cliproxy.railway.internal:8317/v1' "$ai_runbook" || fail 'AI runbook must use the Railway private endpoint'
 grep -Fq '"authType": "credentials"' "$ai_runbook" || fail 'AI provider must include the credential-mode registration marker'
 grep -Fq '"contextWindowTokens": 372000' "$ai_runbook" || fail 'AI provider must document the reviewed model context window'
-grep -Fq 'reasoning effort `medium`' "$ai_runbook" || fail 'AI provider must document medium reasoning'
+for reasoning_effort in low medium high xhigh max ultra; do
+  grep -Fq "\"name\": \"gpt-5.6-sol-$reasoning_effort\"" "$ai_runbook" || fail "AI runbook is missing the $reasoning_effort model"
+done
+grep -Fq 'Low, Medium, High, XHigh, Max, and Ultra reasoning' "$ai_runbook" || fail 'AI provider must document all selectable reasoning levels'
 grep -Fq 'Do not delete its volume' "$ai_runbook" || fail 'AI rollback must preserve OAuth state by default'
 
 google_runbook="$repo_root/docs/google-connection.md"
