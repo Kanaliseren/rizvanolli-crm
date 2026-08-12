@@ -27,7 +27,6 @@ export class AmiClient extends EventEmitter {
   private reconnectTimer?: NodeJS.Timeout;
   private pingTimer?: NodeJS.Timeout;
   private authenticationTimer?: NodeJS.Timeout;
-  private lastPingActionId: string | undefined;
   private lastPingSentAt: number | undefined;
   private retryMs = 1_000;
   private stopped = true;
@@ -103,7 +102,6 @@ export class AmiClient extends EventEmitter {
     socket.on("close", () => {
       clearTimeout(this.authenticationTimer);
       clearInterval(this.pingTimer);
-      this.lastPingActionId = undefined;
       this.lastPingSentAt = undefined;
       this.decoder.reset();
       this.status.connected = false;
@@ -128,18 +126,19 @@ export class AmiClient extends EventEmitter {
     clearInterval(this.pingTimer);
     const pingIntervalMs = this.options.pingIntervalMs ?? 30_000;
     const staleAfterMs = this.options.staleAfterMs ?? 90_000;
-    this.pingTimer = setInterval(() => {
+    const heartbeat = () => {
       const now = Date.now();
       if (this.lastPingSentAt) {
-        if (now - this.lastPingSentAt > staleAfterMs) {
+        if (now - this.lastPingSentAt >= staleAfterMs) {
           this.socket?.destroy(new Error("AMI heartbeat timed out"));
         }
         return;
       }
-      this.lastPingActionId = `ping-${now}`;
       this.lastPingSentAt = now;
-      this.send({ Action: "Ping", ActionID: this.lastPingActionId });
-    }, pingIntervalMs);
+      this.send({ Action: "Ping", ActionID: `ping-${now}` });
+    };
+    heartbeat();
+    this.pingTimer = setInterval(heartbeat, pingIntervalMs);
   }
 
   private consume(data: Buffer): void {
@@ -156,6 +155,7 @@ export class AmiClient extends EventEmitter {
 
     for (const frame of frames) {
       this.status.lastFrameAt = Date.now();
+      this.lastPingSentAt = undefined;
       const actionId = amiValue(frame, "ActionID");
       if (actionId === "connector-login") {
         clearTimeout(this.authenticationTimer);
@@ -170,9 +170,6 @@ export class AmiClient extends EventEmitter {
         this.retryMs = 1_000;
         this.startHeartbeat();
         this.emit("status", this.getStatus());
-      } else if (actionId === this.lastPingActionId) {
-        this.lastPingActionId = undefined;
-        this.lastPingSentAt = undefined;
       }
       this.emit("frame", frame satisfies AmiFrame);
     }
