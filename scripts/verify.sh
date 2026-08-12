@@ -26,9 +26,25 @@ for required_file in \
   "$cliproxy_root/railway.json" \
   "$cliproxy_root/config.yaml" \
   "$cliproxy_root/entrypoint.sh" \
+  "$repo_root/scripts/update-twenty.py" \
+  "$repo_root/.github/workflows/propose-twenty-upgrade.yml" \
+  "$repo_root/.github/workflows/verify-twenty-image.yml" \
   "$bridge_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
+
+for service_name in server worker email-bridge cliproxy; do
+  grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \
+    "$repo_root/services/$service_name/railway.json" || \
+    fail "$service_name must deploy only for changes in its service directory"
+done
+
+grep -Fq 'python3 scripts/update-twenty.py --check' \
+  "$repo_root/.github/workflows/verify-twenty-image.yml" || \
+  fail 'Twenty registry verification workflow is missing'
+grep -Fq 'python3 scripts/update-twenty.py' \
+  "$repo_root/.github/workflows/propose-twenty-upgrade.yml" || \
+  fail 'Twenty upgrade proposal workflow is missing'
 
 server_image="$(awk '$1 == "FROM" { print $2 }' "$server_dockerfile")"
 worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"

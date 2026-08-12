@@ -36,4 +36,6 @@ Run the repository checks with:
 ./scripts/verify.sh
 ```
 
+Twenty upgrades are proposed automatically each Monday. To check immediately or target a specific stable release, run the **Propose Twenty upgrade** workflow in GitHub Actions. It resolves the newest actually published multi-architecture image, updates the server, worker, checks, and version-specific runbooks together, then opens one reviewable pull request. See [`docs/upgrades.md`](docs/upgrades.md).
+
 No credentials belong in Git, pull request text, issue text, or command output. Store secrets only in Railway variables or the relevant provider's secret manager.
