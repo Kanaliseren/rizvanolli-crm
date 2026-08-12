@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-expected_image='twentycrm/twenty:v2.27.0@sha256:61a190e9dda07afc4d3d1b9b53fd1cd8cf23da8dfe4dd1f1176b1cbb0932106e'
+expected_image='twentycrm/twenty:v2.30.1@sha256:36049a73f0d2e25c059007ccb452cf183b02fd57cb107afee7d959879639fa97'
 server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
@@ -30,10 +30,26 @@ for required_file in \
   "$cliproxy_root/railway.json" \
   "$cliproxy_root/config.yaml" \
   "$cliproxy_root/entrypoint.sh" \
+  "$repo_root/scripts/update-twenty.py" \
+  "$repo_root/.github/workflows/propose-twenty-upgrade.yml" \
+  "$repo_root/.github/workflows/verify-twenty-image.yml" \
   "$bridge_root/package-lock.json" \
   "$connector_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
+
+for service_name in server worker email-bridge cliproxy; do
+  grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \
+    "$repo_root/services/$service_name/railway.json" || \
+    fail "$service_name must deploy only for changes in its service directory"
+done
+
+grep -Fq 'python3 scripts/update-twenty.py --check' \
+  "$repo_root/.github/workflows/verify-twenty-image.yml" || \
+  fail 'Twenty registry verification workflow is missing'
+grep -Fq 'python3 scripts/update-twenty.py' \
+  "$repo_root/.github/workflows/propose-twenty-upgrade.yml" || \
+  fail 'Twenty upgrade proposal workflow is missing'
 
 server_image="$(awk '$1 == "FROM" { print $2 }' "$server_dockerfile")"
 worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
@@ -42,6 +58,20 @@ worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
 [[ "$server_image" == "$worker_image" ]] || fail 'server and worker image references differ'
 
 grep -Fq 'CMD ["yarn", "worker:prod"]' "$worker_dockerfile" || fail 'worker command is not yarn worker:prod'
+
+for service_name in server worker; do
+  grep -Fq 'patches/gmail-signature.cjs' "$repo_root/services/$service_name/Dockerfile" || \
+    fail "$service_name does not install the Gmail signature helper"
+  grep -Fq 'patches/patch-gmail-outbound.mjs' "$repo_root/services/$service_name/Dockerfile" || \
+    fail "$service_name does not apply the Gmail outbound patch"
+done
+cmp -s "$repo_root/services/server/patches/gmail-signature.cjs" \
+  "$repo_root/services/worker/patches/gmail-signature.cjs" || \
+  fail 'server and worker Gmail signature helpers differ'
+cmp -s "$repo_root/services/server/patches/patch-gmail-outbound.mjs" \
+  "$repo_root/services/worker/patches/patch-gmail-outbound.mjs" || \
+  fail 'server and worker Gmail outbound patches differ'
+node --test "$repo_root/services/server/patches/gmail-signature.test.cjs"
 
 expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
@@ -116,7 +146,7 @@ for redis_setting in \
   grep -Fq -- "$redis_setting" "$repo_root/docs/bootstrap.md" || fail "missing Redis runtime setting: $redis_setting"
 done
 
-expected_source_path='/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
+expected_source_path='/blob/twenty/v2.30.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
 for evidence_doc in "$repo_root/README.md" "$repo_root/docs/bootstrap.md"; do
   grep -Fq "$expected_source_path" "$evidence_doc" || fail "invalid tagged Twenty source link in ${evidence_doc#"$repo_root/"}"
 done

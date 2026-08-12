@@ -6,14 +6,14 @@ This deployment deliberately lives outside the Vlair application repository. It 
 
 ## Baseline
 
-- Twenty `v2.27.0`, pinned by immutable multi-architecture image digest
+- Twenty `v2.30.1`, pinned by immutable multi-architecture image digest, with a fail-closed runtime overlay that applies the connected Gmail account's Workspace signature
 - Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
 - Amsterdam region (`europe-west4-drams3a`)
 - Public Twenty server; private worker, email bridge, PostgreSQL, and Redis
 - One workspace; `IS_MULTIWORKSPACE_ENABLED=false`
 - Private AWS S3 bucket in an EU region for durable file storage (`STORAGE_TYPE=S_3`)
 
-Railway Buckets are **not compatible** with Twenty v2.27.0. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly sets `forcePathStyle: true`, while Railway Buckets require virtual-hosted-style requests. Railway Buckets also do not provide the versioning, lifecycle, and audit controls required by this baseline. An external private AWS S3 bucket is therefore a hard go-live dependency. Do not fall back to container-local storage: Railway service filesystems are ephemeral.
+Railway Buckets are **not compatible** with Twenty v2.30.1. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.30.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly sets `forcePathStyle: true`, while Railway Buckets require virtual-hosted-style requests. Railway Buckets also do not provide the versioning, lifecycle, and audit controls required by this baseline. An external private AWS S3 bucket is therefore a hard go-live dependency. Do not fall back to container-local storage: Railway service filesystems are ephemeral.
 
 ## Repository map
 
@@ -37,5 +37,7 @@ Run the repository checks with:
 ```bash
 ./scripts/verify.sh
 ```
+
+Twenty upgrades are proposed automatically each Monday. To check immediately or target a specific stable release, run the **Propose Twenty upgrade** workflow in GitHub Actions. It resolves the newest actually published multi-architecture image, updates the server, worker, checks, and version-specific runbooks together, then opens one reviewable pull request. See [`docs/upgrades.md`](docs/upgrades.md).
 
 No credentials belong in Git, pull request text, issue text, or command output. Store secrets only in Railway variables or the relevant provider's secret manager.

@@ -35,6 +35,8 @@ Only the server receives a public Railway domain. PostgreSQL, Redis, the worker,
 
 The server starts with Twenty's default production command on port 3000. The worker starts with `yarn worker:prod`. Both run the exact same pinned image. The server is intentionally the only migration and cron owner; the worker disables both behaviors through Railway variables.
 
+Both Twenty services apply the same narrow build-time overlay to the pinned image for connected Gmail sends. The overlay uses the authenticated mailbox's `sendAs` display name and signature while Twenty composes the MIME message; it does not alter database schema, system-email delivery, or mailbox synchronization. The build aborts if the compiled upstream patch target changes, forcing a review during upgrades rather than silently shipping an incompatible overlay.
+
 ## CRM data model
 
 The initial deployment is one Twenty workspace with `IS_MULTIWORKSPACE_ENABLED=false` and workspace creation restricted to server admins.
