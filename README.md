@@ -6,7 +6,7 @@ This deployment deliberately lives outside the Vlair application repository. It 
 
 ## Baseline
 
-- Twenty `v2.30.1`, pinned by immutable multi-architecture image digest
+- Twenty `v2.30.1`, pinned by immutable multi-architecture image digest, with a fail-closed runtime overlay that applies the connected Gmail account's Workspace signature
 - Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
 - Amsterdam region (`europe-west4-drams3a`)
 - Public Twenty server; private worker, email bridge, PostgreSQL, and Redis

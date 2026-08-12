@@ -54,6 +54,20 @@ worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
 
 grep -Fq 'CMD ["yarn", "worker:prod"]' "$worker_dockerfile" || fail 'worker command is not yarn worker:prod'
 
+for service_name in server worker; do
+  grep -Fq 'patches/gmail-signature.cjs' "$repo_root/services/$service_name/Dockerfile" || \
+    fail "$service_name does not install the Gmail signature helper"
+  grep -Fq 'patches/patch-gmail-outbound.mjs' "$repo_root/services/$service_name/Dockerfile" || \
+    fail "$service_name does not apply the Gmail outbound patch"
+done
+cmp -s "$repo_root/services/server/patches/gmail-signature.cjs" \
+  "$repo_root/services/worker/patches/gmail-signature.cjs" || \
+  fail 'server and worker Gmail signature helpers differ'
+cmp -s "$repo_root/services/server/patches/patch-gmail-outbound.mjs" \
+  "$repo_root/services/worker/patches/patch-gmail-outbound.mjs" || \
+  fail 'server and worker Gmail outbound patches differ'
+node --test "$repo_root/services/server/patches/gmail-signature.test.cjs"
+
 expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
