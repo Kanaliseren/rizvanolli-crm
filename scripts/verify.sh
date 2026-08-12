@@ -72,6 +72,9 @@ cmp -s "$repo_root/services/server/patches/patch-gmail-outbound.mjs" \
   "$repo_root/services/worker/patches/patch-gmail-outbound.mjs" || \
   fail 'server and worker Gmail outbound patches differ'
 node --test "$repo_root/services/server/patches/gmail-signature.test.cjs"
+grep -Fq 'patches/patch-rfc9207.cjs' "$server_dockerfile" || \
+  fail 'server does not apply the OAuth issuer callback patch'
+node --test "$repo_root/services/server/patches/patch-rfc9207.test.cjs"
 
 expected_node_image='node:24.18.0-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"

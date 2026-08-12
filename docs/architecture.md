@@ -37,6 +37,8 @@ The server starts with Twenty's default production command on port 3000. The wor
 
 Both Twenty services apply the same narrow build-time overlay to the pinned image for connected Gmail sends. The overlay uses the authenticated mailbox's `sendAs` display name and signature while Twenty composes the MIME message; it does not alter database schema, system-email delivery, or mailbox synchronization. The build aborts if the compiled upstream patch target changes, forcing a review during upgrades rather than silently shipping an incompatible overlay.
 
+The server image also adds the RFC 9207 `iss` parameter to Twenty's OAuth authorization callback. Keep that server-only compatibility patch and the shared Gmail overlay in the same Docker build so an operational redeploy cannot replace one with the other. Both patches fail closed when their pinned upstream targets change.
+
 ## CRM data model
 
 The initial deployment is one Twenty workspace with `IS_MULTIWORKSPACE_ENABLED=false` and workspace creation restricted to server admins.
