@@ -2,6 +2,8 @@
 
 This runbook enables Twenty v2.30.1 connected accounts for Gmail and Google Calendar on `https://crm.rizvanolli.com`. It does not enable Google SSO. System email continues to use the private Resend bridge; connected Gmail accounts are user-owned mailboxes for sync and user-authorized sending.
 
+The pinned server and worker images carry a narrow runtime patch for outbound Gmail messages. Twenty sends pre-composed MIME through `users.messages.send`, so Gmail does not apply the signature that its web composer normally inserts. The patch reads the authenticated account's matching `users.settings.sendAs` resource, uses its configured display name for the `From` header, and appends its HTML signature to both the HTML and plain-text alternatives before sending or creating a draft. The existing `gmail.readonly` scope authorizes this read; no additional OAuth grant is required. Image builds fail closed if the pinned upstream output no longer matches the reviewed patch target.
+
 ## Reviewed behavior and access
 
 Twenty uses one server-wide Google OAuth web client. Each workspace member grants that client access to their own Google account. The tagged v2.30.1 strategy uses `AUTH_GOOGLE_APIS_CALLBACK_URL` for the connected-account flow and requests these scopes unconditionally:
