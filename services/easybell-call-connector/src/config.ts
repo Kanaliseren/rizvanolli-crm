@@ -6,7 +6,6 @@ export interface Config {
   amiPort: number;
   amiUsername?: string;
   amiSecret?: string;
-  probeHashKey?: string;
   staleAfterMs: number;
 }
 
@@ -43,16 +42,11 @@ export function loadConfig(): Config {
 
   const amiUsername = optional("AMI_USERNAME");
   const amiSecret = optional("AMI_SECRET");
-  const probeHashKey = optional("PROBE_HASH_KEY");
 
-  if (amiEnabled && (!amiUsername || !amiSecret || !probeHashKey)) {
+  if (amiEnabled && (!amiUsername || !amiSecret)) {
     throw new Error(
-      "AMI_USERNAME, AMI_SECRET, and PROBE_HASH_KEY are required when AMI_CONNECT_ENABLED=true",
+      "AMI_USERNAME and AMI_SECRET are required when AMI_CONNECT_ENABLED=true",
     );
-  }
-
-  if (probeHashKey && Buffer.byteLength(probeHashKey, "utf8") < 32) {
-    throw new Error("PROBE_HASH_KEY must contain at least 32 bytes");
   }
 
   const staleAfterMs = Number(process.env.AMI_STALE_AFTER_MS ?? 90_000);
@@ -69,6 +63,5 @@ export function loadConfig(): Config {
     staleAfterMs,
     ...(amiUsername ? { amiUsername } : {}),
     ...(amiSecret ? { amiSecret } : {}),
-    ...(probeHashKey ? { probeHashKey } : {}),
   };
 }

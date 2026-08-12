@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import net from "node:net";
 import tls from "node:tls";
-import { AmiFrameDecoder, type AmiFrame } from "./frames.js";
+import { AmiFrameDecoder, amiValue, type AmiFrame } from "./frames.js";
 
 export interface AmiClientOptions {
   host: string;
@@ -11,6 +11,7 @@ export interface AmiClientOptions {
   tls: boolean;
   connectTimeoutMs?: number;
   pingIntervalMs?: number;
+  staleAfterMs?: number;
 }
 
 export interface AmiStatus {
@@ -25,6 +26,9 @@ export class AmiClient extends EventEmitter {
   private readonly decoder = new AmiFrameDecoder();
   private reconnectTimer?: NodeJS.Timeout;
   private pingTimer?: NodeJS.Timeout;
+  private authenticationTimer?: NodeJS.Timeout;
+  private lastPingActionId: string | undefined;
+  private lastPingSentAt: number | undefined;
   private retryMs = 1_000;
   private stopped = true;
   private readonly status: AmiStatus = { connected: false, authenticated: false };
@@ -42,6 +46,7 @@ export class AmiClient extends EventEmitter {
   stop(): void {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
+    clearTimeout(this.authenticationTimer);
     clearInterval(this.pingTimer);
     this.socket?.destroy();
   }
@@ -53,6 +58,7 @@ export class AmiClient extends EventEmitter {
   private connect(): void {
     this.decoder.reset();
     const connected = () => {
+      const connectTimeoutMs = this.options.connectTimeoutMs ?? 15_000;
       socket.setTimeout(0);
       this.status.connected = true;
       delete this.status.lastError;
@@ -63,9 +69,9 @@ export class AmiClient extends EventEmitter {
         Secret: this.options.secret,
         Events: "call",
       });
-      this.pingTimer = setInterval(() => {
-        this.send({ Action: "Ping", ActionID: `ping-${Date.now()}` });
-      }, this.options.pingIntervalMs ?? 30_000);
+      this.authenticationTimer = setTimeout(() => {
+        socket.destroy(new Error("AMI authentication timed out"));
+      }, connectTimeoutMs);
       this.emit("status", this.getStatus());
     };
 
@@ -89,13 +95,16 @@ export class AmiClient extends EventEmitter {
       socket.destroy(new Error("AMI connection timed out"));
     });
 
-    socket.on("data", (chunk) => this.consume(chunk.toString("utf8")));
+    socket.on("data", (chunk) => this.consume(chunk));
     socket.on("error", (error) => {
       this.status.lastError = error instanceof Error ? error.message : "AMI connection error";
       this.emit("connectionError", error);
     });
     socket.on("close", () => {
+      clearTimeout(this.authenticationTimer);
       clearInterval(this.pingTimer);
+      this.lastPingActionId = undefined;
+      this.lastPingSentAt = undefined;
       this.decoder.reset();
       this.status.connected = false;
       this.status.authenticated = false;
@@ -115,7 +124,25 @@ export class AmiClient extends EventEmitter {
     this.socket.write(message);
   }
 
-  private consume(data: string): void {
+  private startHeartbeat(): void {
+    clearInterval(this.pingTimer);
+    const pingIntervalMs = this.options.pingIntervalMs ?? 30_000;
+    const staleAfterMs = this.options.staleAfterMs ?? 90_000;
+    this.pingTimer = setInterval(() => {
+      const now = Date.now();
+      if (this.lastPingSentAt) {
+        if (now - this.lastPingSentAt > staleAfterMs) {
+          this.socket?.destroy(new Error("AMI heartbeat timed out"));
+        }
+        return;
+      }
+      this.lastPingActionId = `ping-${now}`;
+      this.lastPingSentAt = now;
+      this.send({ Action: "Ping", ActionID: this.lastPingActionId });
+    }, pingIntervalMs);
+  }
+
+  private consume(data: Buffer): void {
     let frames: AmiFrame[];
     try {
       frames = this.decoder.push(data);
@@ -129,15 +156,23 @@ export class AmiClient extends EventEmitter {
 
     for (const frame of frames) {
       this.status.lastFrameAt = Date.now();
-      if (frame.ActionID === "connector-login") {
-        this.status.authenticated = frame.Response === "Success";
-        if (this.status.authenticated) {
-          this.retryMs = 1_000;
-        }
+      const actionId = amiValue(frame, "ActionID");
+      if (actionId === "connector-login") {
+        clearTimeout(this.authenticationTimer);
+        this.status.authenticated = amiValue(frame, "Response") === "Success";
         if (!this.status.authenticated) {
-          this.status.lastError = frame.Message ?? "AMI login rejected";
+          this.status.lastError = amiValue(frame, "Message") ?? "AMI login rejected";
+          this.emit("status", this.getStatus());
+          this.socket?.destroy(new Error("AMI login rejected"));
+          continue;
         }
+
+        this.retryMs = 1_000;
+        this.startHeartbeat();
         this.emit("status", this.getStatus());
+      } else if (actionId === this.lastPingActionId) {
+        this.lastPingActionId = undefined;
+        this.lastPingSentAt = undefined;
       }
       this.emit("frame", frame satisfies AmiFrame);
     }

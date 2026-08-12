@@ -1,6 +1,6 @@
 # Easybell call connector
 
-The `easybell-call-connector` service is the private, outbound-only bridge between Easybell AMI and Twenty. The initial production deployment is intentionally a probe: it validates the provider's TLS transport and captures anonymized event shapes before any event-to-Call mapping is enabled.
+The `easybell-call-connector` service is the private, outbound-only bridge between Easybell AMI and Twenty. The initial production deployment is intentionally a connectivity probe: it validates the provider's TLS transport without logging authenticated AMI frames or enabling any event-to-Call mapping.
 
 The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://github.com/Kanaliseren/rizvanolli-crm/issues/28). Do not add provider credentials, captured raw frames, phone numbers, or API keys to the issue or repository.
 
@@ -21,11 +21,11 @@ Enabling or changing Railway Static Outbound IPs requires a redeploy before egre
 2. Enable Railway Static Outbound IPs and redeploy.
 3. Add all assigned IPv4 addresses to Easybell's AMI allowlist.
 4. Generate a dedicated read-only AMI credential when Easybell supports that scope. Store it only as sealed Railway variables.
-5. Set `AMI_USERNAME`, `AMI_SECRET`, and a cryptographically random `PROBE_HASH_KEY` of at least 32 bytes.
+5. Set `AMI_USERNAME` and `AMI_SECRET`.
 6. Keep `AMI_TLS=true` unless an operator has explicitly approved a plaintext provider test. For that test only, set `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`.
 7. Set `AMI_CONNECT_ENABLED=true` and redeploy.
-8. Confirm `/readyz` is healthy and the logs contain anonymized event names only.
-9. Perform controlled inbound answered/missed, outbound answered/busy/unanswered, transfer, parallel-ring, and forward scenarios.
+8. Confirm `/readyz` is healthy and the logs contain connection state only, never authenticated AMI frames.
+9. Perform controlled inbound answered/missed, outbound answered/busy/unanswered, transfer, parallel-ring, and forward scenarios while inspecting provider-side diagnostics.
 10. Document the event mapping without copying raw identifiers or telephone numbers.
 11. Implement and review the idempotent Redis/Twenty mapping in a follow-up change before enabling CRM writes.
 
@@ -33,9 +33,9 @@ Do not infer final call state from the first `Hangup`: transfers and parallel ri
 
 ## Expected probe behavior
 
-The probe subscribes to AMI call events and records event semantics. It retains values for a small set of non-personal fields such as `Event`, `Response`, `DialStatus`, and `ChannelStateDesc`. Every other value is replaced with a keyed, 16-character HMAC prefix. The HMAC key never appears in logs.
+The probe subscribes to AMI call events only to validate a live authenticated stream. It does not write frame fields, values, hashes, raw responses, or event payloads to logs.
 
-Readiness fails when AMI is disconnected, unauthenticated, or has produced no frame or Pong for the configured stale interval. Liveness remains independent so operators can inspect a staged or failing deployment without Railway repeatedly replacing a healthy process.
+Readiness fails when AMI is disconnected, unauthenticated, or has produced no frame or Pong for the configured stale interval. Authentication and heartbeat timeouts destroy the socket so the bounded reconnect path can recover. Liveness remains independent so operators can inspect a staged or failing deployment without Railway repeatedly replacing a healthy process.
 
 ## Rollback
 

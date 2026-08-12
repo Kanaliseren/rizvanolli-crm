@@ -1,6 +1,5 @@
 import { AmiClient } from "./ami.js";
 import { loadConfig } from "./config.js";
-import { anonymizeFrame, type AmiFrame } from "./frames.js";
 import { amiReadiness, createHealthServer } from "./health.js";
 
 function log(level: "info" | "warn" | "error", message: string, details: Record<string, unknown> = {}): void {
@@ -20,13 +19,7 @@ if (config.amiEnabled) {
     username: config.amiUsername!,
     secret: config.amiSecret!,
     tls: config.amiTls,
-  });
-  client.on("frame", (frame: AmiFrame) => {
-    if (frame.Event || frame.Response) {
-      log("info", frame.Event ? "AMI probe event" : "AMI probe response", {
-        frame: anonymizeFrame(frame, config.probeHashKey!),
-      });
-    }
+    staleAfterMs: config.staleAfterMs,
   });
   client.on("connectionError", (error: unknown) => {
     log("warn", "AMI connection failed", {

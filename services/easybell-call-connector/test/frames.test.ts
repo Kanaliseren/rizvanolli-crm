@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AmiFrameDecoder, anonymizeFrame, parseAmiFrames } from "../src/frames.js";
+import { AmiFrameDecoder, parseAmiFrames } from "../src/frames.js";
 
 test("parses complete frames and keeps a partial tail", () => {
   const parsed = parseAmiFrames(
@@ -10,22 +10,23 @@ test("parses complete frames and keeps a partial tail", () => {
   assert.equal(parsed.rest, "Event: Han");
 });
 
-test("redacts identifiers while retaining event semantics", () => {
-  const frame = anonymizeFrame(
-    { Event: "DialEnd", Linkedid: "private-id", CallerIDNum: "+31612345678", DialStatus: "BUSY" },
-    "test-key",
+test("preserves repeated AMI headers", () => {
+  const parsed = parseAmiFrames(
+    "Event: VarSet\r\nChanVariable: FOO=one\r\nChanVariable: BAR=two\r\n\r\n",
   );
-  assert.equal(frame.Event, "DialEnd");
-  assert.equal(frame.DialStatus, "BUSY");
-  assert.notEqual(frame.Linkedid, "private-id");
-  assert.notEqual(frame.CallerIDNum, "+31612345678");
-  assert.equal(frame.Linkedid.length, 16);
+  assert.deepEqual(parsed.frames, [
+    { Event: "VarSet", ChanVariable: ["FOO=one", "BAR=two"] },
+  ]);
 });
 
-test("redacts free-form AMI messages", () => {
-  const frame = anonymizeFrame({ Response: "Error", Message: "caller +31612345678" }, "test-key");
-  assert.equal(frame.Response, "Error");
-  assert.notEqual(frame.Message, "caller +31612345678");
+test("preserves UTF-8 split across chunks", () => {
+  const decoder = new AmiFrameDecoder();
+  const encoded = Buffer.from("Event: DialBegin\r\nCallerIDName: Jörg\r\n\r\n");
+  const split = encoded.indexOf(Buffer.from("ö")) + 1;
+  assert.deepEqual(decoder.push(encoded.subarray(0, split)), []);
+  assert.deepEqual(decoder.push(encoded.subarray(split)), [
+    { Event: "DialBegin", CallerIDName: "Jörg" },
+  ]);
 });
 
 test("rejects an oversized unterminated frame", () => {

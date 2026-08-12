@@ -11,7 +11,6 @@ const managed = [
   "AMI_PORT",
   "AMI_USERNAME",
   "AMI_SECRET",
-  "PROBE_HASH_KEY",
   "AMI_STALE_AFTER_MS",
 ] as const;
 
@@ -55,14 +54,8 @@ test("allows plaintext only with the explicit acknowledgement", () => {
   );
 });
 
-test("requires probe secrets only when connection is enabled", () => {
+test("requires AMI credentials only when connection is enabled", () => {
   withEnvironment({ AMI_CONNECT_ENABLED: "true" }, () => {
-    assert.throws(() => loadConfig(), /AMI_USERNAME, AMI_SECRET, and PROBE_HASH_KEY/);
-  });
-});
-
-test("rejects a short probe anonymization key", () => {
-  withEnvironment({ PROBE_HASH_KEY: "too-short" }, () => {
-    assert.throws(() => loadConfig(), /at least 32 bytes/);
+    assert.throws(() => loadConfig(), /AMI_USERNAME and AMI_SECRET/);
   });
 });

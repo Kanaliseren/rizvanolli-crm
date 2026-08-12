@@ -38,7 +38,7 @@ for required_file in \
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
 
-for service_name in server worker email-bridge cliproxy; do
+for service_name in server worker email-bridge easybell-call-connector cliproxy; do
   grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \
     "$repo_root/services/$service_name/railway.json" || \
     fail "$service_name must deploy only for changes in its service directory"
