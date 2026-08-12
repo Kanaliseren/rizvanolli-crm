@@ -1,10 +1,10 @@
 # Gmail and Google Calendar connection
 
-This runbook enables Twenty v2.27.0 connected accounts for Gmail and Google Calendar on `https://crm.rizvanolli.com`. It does not enable Google SSO. System email continues to use the private Resend bridge; connected Gmail accounts are user-owned mailboxes for sync and user-authorized sending.
+This runbook enables Twenty v2.30.1 connected accounts for Gmail and Google Calendar on `https://crm.rizvanolli.com`. It does not enable Google SSO. System email continues to use the private Resend bridge; connected Gmail accounts are user-owned mailboxes for sync and user-authorized sending.
 
 ## Reviewed behavior and access
 
-Twenty uses one server-wide Google OAuth web client. Each workspace member grants that client access to their own Google account. The tagged v2.27.0 strategy uses `AUTH_GOOGLE_APIS_CALLBACK_URL` for the connected-account flow and requests these scopes unconditionally:
+Twenty uses one server-wide Google OAuth web client. Each workspace member grants that client access to their own Google account. The tagged v2.30.1 strategy uses `AUTH_GOOGLE_APIS_CALLBACK_URL` for the connected-account flow and requests these scopes unconditionally:
 
 - `email`
 - `profile`
@@ -14,7 +14,7 @@ Twenty uses one server-wide Google OAuth web client. Each workspace member grant
 - `https://www.googleapis.com/auth/gmail.send`
 - `https://www.googleapis.com/auth/gmail.compose`
 
-Evidence: Twenty's tagged [`get-google-apis-oauth-scopes.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/auth/utils/get-google-apis-oauth-scopes.ts) and [`google-apis-oauth-common.auth.strategy.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.27.0/packages/twenty-server/src/engine/core-modules/auth/strategies/google-apis-oauth-common.auth.strategy.ts).
+Evidence: Twenty's tagged [`get-google-apis-oauth-scopes.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.30.1/packages/twenty-server/src/engine/core-modules/auth/utils/get-google-apis-oauth-scopes.ts) and [`google-apis-oauth-common.auth.strategy.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.30.1/packages/twenty-server/src/engine/core-modules/auth/strategies/google-apis-oauth-common.auth.strategy.ts).
 
 The Gmail read scope is restricted. Keep the Google Cloud project inside the approved Vlair Google Workspace organisation and set the OAuth audience to Internal. Google's internal-use exception avoids the External/Testing seven-day authorization expiry and limits consent to members of that Workspace organisation. Do not change the audience to External or move the project outside the organisation without a separate review: a public production app that stores restricted Gmail data can require Google's restricted-scope verification and an independent security assessment.
 
@@ -39,7 +39,7 @@ References: Google's [Gmail scope classifications](https://developers.google.com
 
 ## Google push preparation
 
-Twenty v2.27.0 supports provider push notifications on top of its polling recovery path. The single feature flag covers both Gmail and Google Calendar: Gmail uses Google Cloud Pub/Sub, while Calendar creates a direct watch on Twenty's public callback. Do not change the hard-coded five-minute list-fetch schedules or maintain a custom Twenty image for one-minute polling.
+Twenty v2.30.1 supports provider push notifications on top of its polling recovery path. The single feature flag covers both Gmail and Google Calendar: Gmail uses Google Cloud Pub/Sub, while Calendar creates a direct watch on Twenty's public callback. Do not change the hard-coded five-minute list-fetch schedules or maintain a custom Twenty image for one-minute polling.
 
 Prepare Gmail Pub/Sub in the same dedicated Google Cloud project as the OAuth client:
 
@@ -62,7 +62,7 @@ Prepare Gmail Pub/Sub in the same dedicated Google Cloud project as the OAuth cl
 
 The authenticated push subscription is mandatory. Twenty verifies the Google-signed OIDC token's signature, exact audience, `email_verified=true`, and exact service-account email before accepting a Gmail notification. Google requires `gmail-api-push@system.gserviceaccount.com` to publish to the topic, and a successful Gmail watch sends an immediate notification. Keep the subscription's standard Pub/Sub message envelope because Twenty reads the base64-encoded Gmail notification from `message.data`.
 
-References: Google's [Gmail push guide](https://developers.google.com/workspace/gmail/api/guides/push), [authenticated Pub/Sub push guide](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions), and Twenty's tagged [Gmail notification verifier](https://github.com/twentyhq/twenty/blob/66e0f620bcfd85daadab293d9cf3660ec2114f4b/packages/twenty-server/src/modules/connected-account-sync-webhooks/drivers/google/google-messaging-notification.handler.ts#L100-L142).
+References: Google's [Gmail push guide](https://developers.google.com/workspace/gmail/api/guides/push), [authenticated Pub/Sub push guide](https://docs.cloud.google.com/pubsub/docs/authenticate-push-subscriptions), and Twenty's tagged [Gmail notification verifier](https://github.com/twentyhq/twenty/blob/twenty/v2.30.1/packages/twenty-server/src/modules/connected-account-sync-webhooks/drivers/google/google-messaging-notification.handler.ts).
 
 ## Approved account and Workspace access
 
@@ -118,7 +118,7 @@ Gmail normally notifies within seconds, but notification delivery can be delayed
 
 Before the backfill or any new channel creates an active subscription, rollback is reversible: set `IS_CONNECTED_ACCOUNT_WEBHOOK_SUBSCRIPTION_ENABLED=false` on the server and worker, wait for both deployments to reach `SUCCESS`, and remove the two Pub/Sub identifier variables. Delete only `twenty-gmail-webhook` if the Google resources are no longer needed.
 
-After a channel has an active subscription, Twenty v2.27.0 has no supported non-destructive switch back to polling-only operation. The feature flag gates initial subscription creation, but the server always registers the hourly renewal cron and the renewal jobs do not check the flag. Disabling the flag alone therefore does not stop existing Gmail or Calendar watches from renewing. Do not claim rollback success based only on the environment variable.
+After a channel has an active subscription, Twenty v2.30.1 has no supported non-destructive switch back to polling-only operation. The feature flag gates initial subscription creation, but the server always registers the hourly renewal cron and the renewal jobs do not check the flag. Disabling the flag alone therefore does not stop existing Gmail or Calendar watches from renewing. Do not claim rollback success based only on the environment variable.
 
 For an emergency cutoff that preserves imported CRM records:
 
@@ -133,7 +133,7 @@ This emergency cutoff also stops polling. Restoring polling-only sync while reta
 
 Connect one designated administrator mailbox before inviting other members:
 
-1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.27.0 imports and stores full message subjects/bodies and calendar event details, and the connected-account owner can see the full content. The visibility setting only limits what other workspace members can read.
+1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.30.1 imports and stores full message subjects/bodies and calendar event details, and the connected-account owner can see the full content. The visibility setting only limits what other workspace members can read.
 2. In Twenty, go to **Settings → Accounts → Add account → Continue with Google**.
 3. Select only the approved Google account and review the consent screen against the scope list above.
 4. Canonicalize the returned connected-account handle and approved target mailbox with `trim().toLowerCase()` and require exact equality before allowing initial sync.
@@ -147,7 +147,7 @@ Connect one designated administrator mailbox before inviting other members:
 The provider flags control connection availability; they do not disable channels already stored in Twenty. To stop sync while preserving imported CRM records:
 
 1. Set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the server first, then wait for `SUCCESS` and confirm **Add account** no longer offers Google. This closes the connection race before channel shutdown.
-2. Sign in to Twenty as the connected-account owner and open the browser developer console on `https://crm.rizvanolli.com`. The v2.27.0 settings UI has no synchronization toggle, so use the authenticated metadata API below. It inventories only the signed-in member's own channels; every connected-account owner must repeat this procedure if the rollout is expanded.
+2. Sign in to Twenty as the connected-account owner and open the browser developer console on `https://crm.rizvanolli.com`. The v2.30.1 settings UI has no synchronization toggle, so use the authenticated metadata API below. It inventories only the signed-in member's own channels; every connected-account owner must repeat this procedure if the rollout is expanded.
 3. Run this inventory helper. It uses the current Twenty session and prints channel IDs, handles, enablement, and last-sync timestamps, but never prints the access token:
 
    ```js
@@ -230,6 +230,6 @@ The provider flags control connection availability; they do not disable channels
 6. Set both provider flags to `false` on the worker and wait for `SUCCESS`.
 7. Confirm existing channel sync remains stopped.
 
-Do not use Twenty's **Remove account** action when imported record preservation is required: v2.27.0 deletes the linked emails and events. For an emergency cutoff when Twenty is unavailable, revoke only the individual Google account grant in Google Workspace before disabling the provider flags. Google-side revocation preserves records already imported into Twenty, but an issued access token can remain usable until it expires, so verify channel inactivity rather than treating the flag or revocation alone as proof.
+Do not use Twenty's **Remove account** action when imported record preservation is required: v2.30.1 deletes the linked emails and events. For an emergency cutoff when Twenty is unavailable, revoke only the individual Google account grant in Google Workspace before disabling the provider flags. Google-side revocation preserves records already imported into Twenty, but an issued access token can remain usable until it expires, so verify channel inactivity rather than treating the flag or revocation alone as proof.
 
 For client-secret rotation, create the replacement in Google Cloud, update the sealed secret on the worker and verify it, update the server and verify it, then revoke the old secret. Do not change the client ID or redirect URI during a secret-only rotation. Reconnect a test mailbox only if Google invalidates its existing grant.
