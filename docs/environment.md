@@ -126,7 +126,7 @@ Do not set `OPENAI_API_KEY` or a CLIProxy API key on the server or worker. The p
 
 ## Easybell call connector only
 
-The initial connector release is an AMI connectivity probe that never logs authenticated frames. Keep CRM writes disabled until the provider-specific event sequences have been reviewed. See `docs/easybell-call-connector.md`.
+The connector validates AMI connectivity and stages privacy-safe candidate `ANSWERED`/`UNANSWERED` classification without logging authenticated frames or identifiers. A future writer must update only Twenty Call Status as the classification source of truth; it must not write the legacy Outcome field or introduce other values. Keep CRM writes disabled until the provider-specific event sequences have been reviewed. See `docs/easybell-call-connector.md`.
 
 | Variable | Value/source | Secret | Purpose |
 | --- | --- | --- | --- |
