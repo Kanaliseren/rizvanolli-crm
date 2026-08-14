@@ -3,6 +3,12 @@ import {
   parsePhoneNumberFromString,
   type CountryCode,
 } from "libphonenumber-js";
+import type { MatchStatus } from "./calls.js";
+
+export interface CompanyPhoneRecord {
+  id: string;
+  phone: unknown;
+}
 
 export interface PersonPhoneRecord {
   companyId: string | null;
@@ -10,9 +16,9 @@ export interface PersonPhoneRecord {
   phones: unknown;
 }
 
-export interface PersonMatch {
+export interface PhoneMatch {
   companyId: string | null;
-  matchStatus: "MATCHED" | "NO_MATCH" | "AMBIGUOUS" | "ANONYMOUS";
+  matchStatus: MatchStatus;
   personId: string | null;
 }
 
@@ -41,7 +47,7 @@ export function matchPersonByExactPhone(
   externalPhoneE164: string | null,
   people: PersonPhoneRecord[],
   defaultCountry: CountryCode,
-): PersonMatch {
+): PhoneMatch {
   if (externalPhoneE164 === null) {
     return { companyId: null, matchStatus: "ANONYMOUS", personId: null };
   }
@@ -61,6 +67,33 @@ export function matchPersonByExactPhone(
     companyId: person.companyId,
     matchStatus: "MATCHED",
     personId: person.id,
+  };
+}
+
+export function matchCompanyByExactPhone(
+  externalPhoneE164: string | null,
+  companies: CompanyPhoneRecord[],
+  defaultCountry: CountryCode,
+): PhoneMatch {
+  if (externalPhoneE164 === null) {
+    return { companyId: null, matchStatus: "ANONYMOUS", personId: null };
+  }
+
+  const matches = companies.filter((company) =>
+    phoneValues(company.phone, defaultCountry).has(externalPhoneE164)
+  );
+  if (matches.length === 0) {
+    return { companyId: null, matchStatus: "NO_MATCH", personId: null };
+  }
+  if (matches.length > 1) {
+    return { companyId: null, matchStatus: "AMBIGUOUS", personId: null };
+  }
+  const company = matches[0];
+  if (!company) throw new Error("Exact phone match disappeared");
+  return {
+    companyId: company.id,
+    matchStatus: "MATCHED",
+    personId: null,
   };
 }
 

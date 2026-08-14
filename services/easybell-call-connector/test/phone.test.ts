@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matchPersonByExactPhone, normalizePhone } from "../src/phone.js";
+import {
+  matchCompanyByExactPhone,
+  matchPersonByExactPhone,
+  normalizePhone,
+} from "../src/phone.js";
 
 const external = ["+1", "202", "555", "0123"].join("");
 const national = ["202", "555", "0123"].join("");
@@ -28,6 +32,42 @@ test("matches exactly across primary and additional Person phones", () => {
     companyId: "company-1",
     matchStatus: "MATCHED",
     personId: "person-1",
+  });
+});
+
+test("matches exactly across the Company phone composite", () => {
+  const companies = [
+    {
+      id: "company-1",
+      phone: {
+        primaryPhoneNumber: ["202", "555", "0100"].join(""),
+        primaryPhoneCallingCode: "+1",
+        primaryPhoneCountryCode: "US",
+        additionalPhones: [{ number: national, callingCode: "+1", countryCode: "US" }],
+      },
+    },
+  ];
+  assert.deepEqual(matchCompanyByExactPhone(external, companies, "NL"), {
+    companyId: "company-1",
+    matchStatus: "MATCHED",
+    personId: null,
+  });
+});
+
+test("multiple exact Company matches stay unlinked", () => {
+  const phone = {
+    primaryPhoneNumber: national,
+    primaryPhoneCallingCode: "+1",
+    primaryPhoneCountryCode: "US",
+    additionalPhones: null,
+  };
+  assert.deepEqual(matchCompanyByExactPhone(external, [
+    { id: "company-1", phone },
+    { id: "company-2", phone },
+  ], "NL"), {
+    companyId: null,
+    matchStatus: "AMBIGUOUS",
+    personId: null,
   });
 });
 
