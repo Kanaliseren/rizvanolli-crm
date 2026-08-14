@@ -1,0 +1,230 @@
+import type { CountryCode } from "libphonenumber-js";
+import type { FinalizedCallEnvelope, MatchedCall } from "./calls.js";
+import { matchPersonByExactPhone, type PersonPhoneRecord } from "./phone.js";
+
+const FIND_CALLS = `
+query FindCallsByProviderKey($filter: CallFilterInput!, $limit: Int!) {
+  calls(filter: $filter, first: $limit) {
+    edges { node { id } }
+  }
+}`;
+
+const FIND_PEOPLE = `
+query FindPeopleForCallMatching($lastCursor: String, $limit: Int!) {
+  people(first: $limit, after: $lastCursor) {
+    edges {
+      cursor
+      node {
+        id
+        companyId
+        phones {
+          primaryPhoneNumber
+          primaryPhoneCountryCode
+          primaryPhoneCallingCode
+          additionalPhones
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+
+const CREATE_CALL = `
+mutation CreateEasybellCall($input: CallCreateInput!) {
+  createCall(data: $input) { id }
+}`;
+
+const UPDATE_CALL = `
+mutation UpdateEasybellCall($id: UUID!, $input: CallUpdateInput!) {
+  updateCall(id: $id, data: $input) { id }
+}`;
+
+export class TwentyRequestError extends Error {
+  constructor(
+    readonly category: string,
+    readonly retryable: boolean,
+  ) {
+    super(category);
+  }
+}
+
+export interface TwentyClientOptions {
+  apiKey: string;
+  baseUrl: string;
+  defaultCountry: CountryCode;
+  fetchImpl?: typeof fetch;
+  requestTimeoutMs?: number;
+}
+
+export class TwentyClient {
+  private readonly fetchImpl: typeof fetch;
+  private readonly requestTimeoutMs: number;
+
+  constructor(private readonly options: TwentyClientOptions) {
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.requestTimeoutMs = options.requestTimeoutMs ?? 15_000;
+  }
+
+  async synchronize(envelope: FinalizedCallEnvelope): Promise<"created" | "updated"> {
+    const existingIds = await this.findCallIds(envelope.providerCallKey);
+    if (existingIds.length > 1) throw new TwentyRequestError("duplicate_provider_key", false);
+    const people = envelope.externalPhoneE164 === null ? [] : await this.loadPeople();
+    const match = matchPersonByExactPhone(
+      envelope.externalPhoneE164,
+      people,
+      this.options.defaultCountry,
+    );
+    const call: MatchedCall = { ...envelope, ...match };
+    const input = toCallInput(call);
+    const existingId = existingIds[0];
+    if (existingId) {
+      const data = await this.graphql(UPDATE_CALL, { id: existingId, input });
+      requireMutationId(data, "updateCall");
+      return "updated";
+    }
+    const data = await this.graphql(CREATE_CALL, { input });
+    requireMutationId(data, "createCall");
+    return "created";
+  }
+
+  private async findCallIds(providerCallKey: string): Promise<string[]> {
+    const data = await this.graphql(FIND_CALLS, {
+      filter: { providerCallKey: { eq: providerCallKey } },
+      limit: 2,
+    });
+    const calls = recordProperty(data, "calls");
+    const edges = arrayProperty(calls, "edges");
+    return edges.map((edge) => stringProperty(recordProperty(edge, "node"), "id"));
+  }
+
+  private async loadPeople(): Promise<PersonPhoneRecord[]> {
+    const people: PersonPhoneRecord[] = [];
+    let lastCursor: string | null = null;
+    const seenCursors = new Set<string>();
+    do {
+      const data = await this.graphql(FIND_PEOPLE, { lastCursor, limit: 60 });
+      const connection = recordProperty(data, "people");
+      const edges = arrayProperty(connection, "edges");
+      for (const edge of edges) {
+        const node = recordProperty(edge, "node");
+        people.push({
+          companyId: nullableStringProperty(node, "companyId"),
+          id: stringProperty(node, "id"),
+          phones: node.phones,
+        });
+      }
+      const pageInfo = recordProperty(connection, "pageInfo");
+      const hasNextPage = booleanProperty(pageInfo, "hasNextPage");
+      if (!hasNextPage) return people;
+      lastCursor = stringProperty(pageInfo, "endCursor");
+      if (seenCursors.has(lastCursor)) throw new TwentyRequestError("invalid_pagination", false);
+      seenCursors.add(lastCursor);
+    } while (lastCursor);
+    return people;
+  }
+
+  private async graphql(query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.options.baseUrl}/graphql`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${this.options.apiKey}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ query, variables }),
+        signal: AbortSignal.timeout(this.requestTimeoutMs),
+      });
+    } catch {
+      throw new TwentyRequestError("network_error", true);
+    }
+    if (!response.ok) {
+      const retryable = response.status === 408 || response.status === 429 || response.status >= 500;
+      throw new TwentyRequestError(`http_${response.status}`, retryable);
+    }
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new TwentyRequestError("invalid_response", true);
+    }
+    if (!isRecord(payload)) throw new TwentyRequestError("invalid_response", true);
+    if (Array.isArray(payload.errors) && payload.errors.length > 0) {
+      const permanentCodes = new Set([
+        "BAD_USER_INPUT",
+        "FORBIDDEN",
+        "GRAPHQL_VALIDATION_FAILED",
+        "UNAUTHENTICATED",
+      ]);
+      const permanent = payload.errors.some((error) => {
+        if (!isRecord(error) || !isRecord(error.extensions)) return false;
+        return typeof error.extensions.code === "string" && permanentCodes.has(error.extensions.code);
+      });
+      throw new TwentyRequestError("graphql_error", !permanent);
+    }
+    if (!isRecord(payload.data)) throw new TwentyRequestError("invalid_response", true);
+    return payload.data;
+  }
+}
+
+function toCallInput(call: MatchedCall): Record<string, unknown> {
+  return {
+    answeredAt: call.answeredAt,
+    companyId: call.companyId,
+    direction: call.direction,
+    durationSeconds: call.durationSeconds,
+    endedAt: call.endedAt,
+    externalPhoneE164: call.externalPhoneE164,
+    internalExtension: call.internalExtension,
+    matchStatus: call.matchStatus,
+    personId: call.personId,
+    providerCallId: call.providerCallId,
+    providerCallKey: call.providerCallKey,
+    startedAt: call.startedAt,
+    status: call.status,
+    summary: call.summary,
+  };
+}
+
+function requireMutationId(data: Record<string, unknown>, field: string): string {
+  return stringProperty(recordProperty(data, field), "id");
+}
+
+function recordProperty(value: Record<string, unknown>, key: string): Record<string, unknown> {
+  const property = value[key];
+  if (!isRecord(property)) throw new TwentyRequestError("invalid_response", true);
+  return property;
+}
+
+function arrayProperty(value: Record<string, unknown>, key: string): Record<string, unknown>[] {
+  const property = value[key];
+  if (!Array.isArray(property) || !property.every(isRecord)) {
+    throw new TwentyRequestError("invalid_response", true);
+  }
+  return property;
+}
+
+function stringProperty(value: Record<string, unknown>, key: string): string {
+  const property = value[key];
+  if (typeof property !== "string" || property.length === 0) {
+    throw new TwentyRequestError("invalid_response", true);
+  }
+  return property;
+}
+
+function nullableStringProperty(value: Record<string, unknown>, key: string): string | null {
+  const property = value[key];
+  if (property === null || property === undefined || property === "") return null;
+  if (typeof property !== "string") throw new TwentyRequestError("invalid_response", true);
+  return property;
+}
+
+function booleanProperty(value: Record<string, unknown>, key: string): boolean {
+  const property = value[key];
+  if (typeof property !== "boolean") throw new TwentyRequestError("invalid_response", true);
+  return property;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}

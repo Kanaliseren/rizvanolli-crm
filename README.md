@@ -20,7 +20,7 @@ Railway Buckets are **not compatible** with Twenty v2.30.1. The tagged [`file-st
 - [`services/server`](services/server): Twenty web/API service and the sole migration/cron owner
 - [`services/worker`](services/worker): background worker with migrations and cron registration disabled
 - [`services/email-bridge`](services/email-bridge): private authenticated SMTP ingress and durable Resend HTTPS delivery
-- [`services/easybell-call-connector`](services/easybell-call-connector): outbound-only AMI connector with guarded transport and an experimental two-state Call Status classifier
+- [`services/easybell-call-connector`](services/easybell-call-connector): outbound-only AMI connector with guarded call correlation and durable Twenty delivery
 - [`services/cliproxy`](services/cliproxy): private Codex OAuth proxy for the reviewed Twenty AI model
 - [`docs/architecture.md`](docs/architecture.md): topology, boundaries, and workspace model
 - [`docs/bootstrap.md`](docs/bootstrap.md): Railway and S3 setup checklist

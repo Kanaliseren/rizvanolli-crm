@@ -1,41 +1,28 @@
 # Easybell call connector
 
-The `easybell-call-connector` service is the private, outbound-only bridge between Easybell AMI and Twenty. The staged production deployment validates the provider transport and runs an experimental `ANSWERED` or `UNANSWERED` candidate classifier. It never logs authenticated AMI frames or provider call identifiers, and it does not yet write to Twenty.
+The private `easybell-call-connector` service consumes Easybell AMI events and synchronizes one Twenty `Call` for each logical telephone call. It never receives public traffic, logs authenticated frames or phone numbers, or creates People.
 
-The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://github.com/Kanaliseren/rizvanolli-crm/issues/28). Do not add provider credentials, captured raw frames, phone numbers, or API keys to the issue or repository.
+The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://github.com/Kanaliseren/rizvanolli-crm/issues/28). Do not add provider credentials, captured raw frames, phone numbers, internal-number maps, or API keys to the issue or repository.
 
-## Deployment shape
+## Deployment shape and ownership
 
-- One Railway replica in Amsterdam.
-- No public domain and no TCP proxy.
-- Railway Static Outbound IPs enabled; every assigned IPv4 address must be on Easybell's allowlist.
-- `AMI_CONNECT_ENABLED=false` until the allowlist and credentials have been configured.
-- TLS by default. Plaintext requires both `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`; there is no automatic fallback.
-- `/healthz` is liveness and remains healthy while the connector is staged. `/readyz` returns 503 until AMI is authenticated and the frame stream is fresh.
+- One Railway replica in Amsterdam, with no public domain or TCP proxy.
+- Railway Static Outbound IPs enabled; every assigned IPv4 address must remain on Easybell's allowlist.
+- Easybell uses plaintext TCP on port 5039. Plaintext requires both `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`; there is no fallback.
+- Easybell's PhoneSuite-compatible Login requires the exact `UserName` field casing and no `Events` header; conventional `Username` or any `Events` value is silently rejected.
+- Easybell owns live call-event truth. In-memory correlation groups every `Uniqueid` and destination leg under one `Linkedid`.
+- A finalized normalized call enters the private Redis AOF outbox only after `WAITAOF` confirms a local fsync. Redis owns delivery state, not canonical call history.
+- Twenty owns synchronized Calls. The connector reads People and read/creates/updates Calls through one dedicated API role. It cannot delete records or change metadata.
 
-Enabling or changing Railway Static Outbound IPs requires a redeploy before egress uses the assignment. Recheck the Railway static-IP status after the redeploy and keep the Easybell allowlist synchronized with all returned addresses.
+`/healthz` is liveness. `/readyz` requires a connected, authenticated, fresh AMI stream and, when call sync is enabled, a ready Redis dependency. Redis must run with AOF and `noeviction` as documented in `docs/bootstrap.md`.
 
-## Staged rollout
+## Correlation and matching invariants
 
-1. Deploy with `AMI_CONNECT_ENABLED=false`.
-2. Enable Railway Static Outbound IPs and redeploy.
-3. Add all assigned IPv4 addresses to Easybell's AMI allowlist.
-4. Generate a dedicated read-only AMI credential when Easybell supports that scope. Store it only as sealed Railway variables.
-5. Set `AMI_USERNAME` and `AMI_SECRET`.
-6. Keep `AMI_TLS=true` unless an operator has explicitly approved a plaintext provider test. For that test only, set `AMI_TLS=false` and `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND`.
-7. Set `AMI_CONNECT_ENABLED=true` and redeploy.
-8. Confirm `/readyz` is healthy and the logs contain connection state or candidate status only, never authenticated AMI frames or identifiers.
-9. Perform controlled inbound answered/missed, outbound answered/busy/unanswered, transfer, parallel-ring, and forward scenarios while comparing provider-side diagnostics with the connector's privacy-safe candidate classification logs.
-10. Document the validated event mapping without copying raw identifiers or telephone numbers.
-11. Implement and review the idempotent Redis/Twenty writer in a follow-up change before enabling CRM writes. Call `status` is the single classification source of truth: a call with answer evidence becomes `ANSWERED`, while a completed call with no answer evidence becomes `UNANSWERED`. The writer must not write the legacy Call `outcome` field.
+The connector correlates primarily by `Linkedid`, tracks every observed `Uniqueid` and `DestUniqueid`, and finalizes only after an observed dial begins, every known leg is terminal, and `CALL_QUIET_PERIOD_MS` passes in silence. A new related leg cancels pending finalization. `DialEnd: ANSWER` or an `Up` channel makes the entire logical call answered; a generic bridge event alone does not. A cancelled sibling, including cause 26, cannot turn an answered logical call into a missed call. Transfers under the same `Linkedid` remain one Call.
 
-Do not infer final call state from the first `Hangup`: transfers and parallel ringing can create multiple channel legs. Do not create People from telephone numbers. Only link a Call when one normalized Person phone number matches; leave zero or multiple matches unlinked.
+In-flight calls are discarded whenever the AMI connection drops because an observation gap could otherwise turn an answered call into an incorrect `UNANSWERED` record. Unknown or incomplete sequences are dropped instead of guessed. Stale calls and finalized-call keys expire, and hard entry limits bound memory during malformed or unexpectedly high-volume event streams.
 
-## Expected staged behavior
-
-The connector subscribes to AMI call events to validate a live authenticated stream and stage the two-state Status mapping. It correlates `Linkedid`, `DestLinkedid`, `Uniqueid`, and `DestUniqueid` aliases in bounded memory, waits for every known channel leg to hang up, and applies a quiet period before producing a candidate classification. A `DialEnd` completes one dial action; it does not by itself prove that a transferred, forwarded, or parallel logical call is finished. The classifier therefore requires observed dial-begin evidence, recognized terminal results for every observed attempt before calling a call `UNANSWERED`, and every known leg hanging up. An `ANSWER` dial result is monotonic answer evidence once all known legs end. Generic bridge events are not sufficient evidence. Unknown or incomplete sequences are dropped instead of guessed. Only the candidate status is logged. Frame fields, values, hashes, raw responses, event payloads, and provider identifiers are never logged.
-
-In-flight calls are deliberately discarded whenever the AMI connection drops because a missed answer event could otherwise turn an answered call into an incorrect `UNANSWERED` result. Stale calls and completed-call aliases expire, and hard entry limits bound memory during malformed or unexpectedly high-volume event streams. This safety behavior means the staged classifier may omit a call around a connection interruption; it must not guess. A leg first observed after the quiet window is currently suppressed as a duplicate, so controlled Easybell traces must validate the quiet window before CRM writes. Any later writer must be idempotent and either delay persistence until the validated sequence is complete or support a monotonic `UNANSWERED` to `ANSWERED` correction.
+Direction is never inferred from number length or leg count. `AMI_SOURCE_NUMBER_FIELDS` and `AMI_DESTINATION_NUMBER_FIELDS` declare the ordered fields established by the provider review. `AMI_INTERNAL_NUMBER_MAP_JSON` maps their exact internal values to the canonical extension stored in Twenty. Calls without one internal and one external endpoint are discarded with an opaque correlation-failure job ID instead of being guessed.
 
 ## Twenty two-state Status contract
 
@@ -46,14 +33,43 @@ The Call `status` field is the sole Kanban grouping and integration field. Its o
 | `ANSWERED` | Answered |
 | `UNANSWERED` | Unanswered |
 
-The provider's raw `DialStatus: ABORT`, `NOANSWER`, `BUSY`, `CHANUNAVAIL`, `CONGESTION`, or `CANCEL` values are evidence used by the classifier; they are never Twenty field values. A future CRM writer must persist only finalized classifications to Call `status`. It must never write Call `outcome` or convert an incomplete or ambiguous event sequence into a default `UNANSWERED` record.
+The provider's raw `DialStatus: ABORT`, `NOANSWER`, `BUSY`, `CHANUNAVAIL`, `CONGESTION`, or `CANCEL` values are evidence used by the classifier; they are never Twenty field values. The connector persists only finalized classifications to Call `status`. It never writes Call `outcome` or converts an incomplete or ambiguous event sequence into a default `UNANSWERED` record.
 
 For the one-time live metadata change, first inventory active Call records and abort rather than guessing if any active Status is null or outside `ANSWERED`/`UNANSWERED`. Preserve existing Outcome data, then deactivate the legacy Outcome field through Twenty's metadata API so it no longer appears on Call records or views. Do not destructively delete the field, rewrite its historical values, or force unknown statuses on deleted records without a separately reviewed retention decision. The Company and Person Calls Kanbans must each have exactly the matching Answered and Unanswered groups and sort Call Date descending within both groups. Read back the Status options, Outcome field inactive/hidden state, view groups, group visibility, and descending sort after the supported mutation completes its cache invalidation. This metadata operation does not enable CRM writes in the Easybell connector.
+External numbers are normalized to E.164 with `PHONE_DEFAULT_COUNTRY=NL`. The connector scans the Person `phones` composite across the primary value and every additional value. Exactly one normalized match sets `personId`, plus `companyId` only when that Person has a Company. Zero or multiple matches stay unlinked as `NO_MATCH` or `AMBIGUOUS`; unavailable identity stays unlinked as `ANONYMOUS`. The connector never creates or edits People.
 
-Readiness fails when AMI is disconnected, unauthenticated, or has produced no frame or Pong for the configured stale interval. Authentication and heartbeat timeouts destroy the socket so the bounded reconnect path can recover. Liveness remains independent so operators can inspect a staged or failing deployment without Railway repeatedly replacing a healthy process.
+## Idempotency, retry, and privacy
 
-## Rollback
+`providerCallKey` is SHA-256 of the stable account namespace and `Linkedid`. Because the field is not protected by a Twenty uniqueness constraint, the single Redis worker performs an exact provider-key lookup limited to two records before every create or update. Zero records permits create, one permits update, and two requires reconciliation and dead-letters without creating another record. If a create succeeds but its response is lost, the retry finds and updates that record.
 
-Set `AMI_CONNECT_ENABLED=false` first. This closes the provider connection while preserving the Railway service and static-IP assignment. If necessary, revoke the Easybell credential and remove the Railway IPs from the Easybell allowlist. Do not disable Railway Static Outbound IPs unless the allowlist has also been reviewed; changing the assignment affects the source addresses used after the next redeploy.
+Only the normalized finalized-call envelope is stored in Redis. No AMI frame is persisted. Delivery retries at most 12 times with bounded exponential jitter and for no longer than six days. Queued data and metadata-only dead-letter indexes expire within seven days. Successful content is removed and replaced by a payload-hash deduplication tombstone. Structured logs allow only opaque job IDs and operational fields.
 
-There is no claim of downtime recovery until Easybell confirms a supported CDR/history API. Without one, calls occurring while the connector is unavailable cannot be guaranteed to appear later.
+Inspect or operate dead letters from a private Railway shell:
+
+```bash
+npm run admin -- list
+npm run admin -- retry <64-character-job-id>
+npm run admin -- discard <64-character-job-id>
+```
+
+`list` returns only job ID, attempt, category, and creation time. Verify a retry is safe against Twenty before requeueing. More than one Twenty Call for the same provider key requires manual reconciliation; do not use retry as permission to create another record.
+
+## Rollout
+
+1. Deploy with `CALL_SYNC_ENABLED=false`. Keep the existing explicit plaintext acknowledgement and AMI credentials sealed.
+2. Verify the exact project, production environment, connector service, one Amsterdam replica, no public networking, and all static outbound IP assignments before any Railway mutation.
+3. Confirm Redis AOF and `noeviction`, then give the connector the existing private `REDIS_URL` reference.
+4. Create a dedicated Twenty API key whose role can read People and read/create/update Calls, but cannot delete records or access metadata/settings. Store it only as `TWENTY_API_KEY`.
+5. Set a permanent `EASYBELL_ACCOUNT_NAMESPACE`, `PHONE_DEFAULT_COUNTRY=NL`, `CALL_QUIET_PERIOD_MS=5000`, and `TWENTY_BASE_URL=https://crm.rizvanolli.com`.
+6. From a fresh privacy-safe observation, set the exact source/destination field lists and sealed internal-number map. Do not copy observed values into tickets, logs, or Git.
+7. Enable `CALL_SYNC_ENABLED=true` and wait for deployment terminal success. Confirm `/readyz` and privacy-safe connection/outbox logs.
+8. With new user authorization, make one non-sensitive real call. Verify exactly one Twenty Call, correct direction/status/times, exact Person and optional Company relation, and no phone number in logs. Do not backfill or synthesize Calls.
+9. Exercise answered, missed, failed, transfer, and parallel-ring cases before declaring rollout complete. Inspect dead letters after each controlled case.
+
+Changing Railway Static Outbound IPs requires a redeploy before egress uses the new assignment. Recheck the assignment and Easybell allowlist together.
+
+## Recovery and rollback
+
+To stop ingest while allowing an existing outbox to drain, set `AMI_CONNECT_ENABLED=false` and leave call sync configured. To stop Twenty delivery too, set `CALL_SYNC_ENABLED=false` after inspecting queued/dead state. Revoke the Easybell credential or remove the connector IP allowlist if a provider-side cutoff is required. Revoke the Twenty API key for a CRM-side cutoff. Retain existing Call records unless a separate removal plan is approved.
+
+There is no downtime-recovery claim until Easybell confirms a supported CDR/history API. Calls that occur while the AMI connector is unavailable cannot be guaranteed to appear later.

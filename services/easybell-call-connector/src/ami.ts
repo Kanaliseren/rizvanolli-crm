@@ -64,13 +64,12 @@ export class AmiClient extends EventEmitter {
       this.send({
         Action: "Login",
         ActionID: "connector-login",
-        Username: this.options.username,
+        UserName: this.options.username,
         Secret: this.options.secret,
-        Events: "call",
       });
       this.authenticationTimer = setTimeout(() => {
         socket.destroy(new Error("AMI authentication timed out"));
-      }, connectTimeoutMs);
+      }, Math.min(connectTimeoutMs, 3_000));
       this.emit("status", this.getStatus());
     };
 

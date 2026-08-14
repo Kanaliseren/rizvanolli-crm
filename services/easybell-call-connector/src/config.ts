@@ -1,3 +1,5 @@
+import { isSupportedCountry, type CountryCode } from "libphonenumber-js";
+
 export interface Config {
   port: number;
   amiEnabled: boolean;
@@ -7,6 +9,16 @@ export interface Config {
   amiUsername?: string;
   amiSecret?: string;
   staleAfterMs: number;
+  callSyncEnabled: boolean;
+  accountNamespace?: string;
+  defaultCountry: CountryCode;
+  destinationNumberFields: string[];
+  internalNumberMap: Readonly<Record<string, string>>;
+  quietPeriodMs: number;
+  redisUrl?: string;
+  sourceNumberFields: string[];
+  twentyApiKey?: string;
+  twentyBaseUrl?: string;
 }
 
 function parseBoolean(name: string, fallback: boolean): boolean {
@@ -30,9 +42,74 @@ function optional(name: string): string | undefined {
   return value || undefined;
 }
 
+function required(name: string): string {
+  const value = optional(name);
+  if (!value) throw new Error(`${name} is required when CALL_SYNC_ENABLED=true`);
+  return value;
+}
+
+function parsePositiveInteger(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return value;
+}
+
+function parseFieldList(name: string): string[] {
+  const values = required(name).split(",").map((value) => value.trim());
+  if (values.some((value) => !/^[A-Za-z][A-Za-z0-9]*$/.test(value))) {
+    throw new Error(`${name} must contain comma-separated AMI field names`);
+  }
+  return [...new Set(values)];
+}
+
+function parseInternalNumberMap(): Readonly<Record<string, string>> {
+  const raw = required("AMI_INTERNAL_NUMBER_MAP_JSON");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("AMI_INTERNAL_NUMBER_MAP_JSON must be a JSON object");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("AMI_INTERNAL_NUMBER_MAP_JSON must be a JSON object");
+  }
+
+  const entries = Object.entries(parsed);
+  if (
+    entries.length === 0 ||
+    entries.some(([providerNumber, extension]) =>
+      providerNumber.trim() !== providerNumber ||
+      providerNumber.length === 0 ||
+      typeof extension !== "string" ||
+      extension.trim().length === 0
+    )
+  ) {
+    throw new Error("AMI_INTERNAL_NUMBER_MAP_JSON must map exact AMI numbers to non-empty extensions");
+  }
+  return Object.freeze(Object.fromEntries(entries.map(([number, extension]) => [number, extension.trim()])));
+}
+
+function parseTwentyBaseUrl(): string {
+  const raw = required("TWENTY_BASE_URL");
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("TWENTY_BASE_URL must be a valid URL");
+  }
+  if (url.protocol !== "https:") throw new Error("TWENTY_BASE_URL must use HTTPS");
+  url.pathname = url.pathname.replace(/\/$/, "");
+  url.search = "";
+  url.hash = "";
+  return url.toString().replace(/\/$/, "");
+}
+
 export function loadConfig(): Config {
   const amiEnabled = parseBoolean("AMI_CONNECT_ENABLED", false);
   const amiTls = parseBoolean("AMI_TLS", true);
+  const callSyncEnabled = parseBoolean("CALL_SYNC_ENABLED", false);
 
   if (!amiTls && optional("AMI_ALLOW_PLAINTEXT") !== "I_UNDERSTAND") {
     throw new Error(
@@ -54,6 +131,27 @@ export function loadConfig(): Config {
     throw new Error("AMI_STALE_AFTER_MS must be an integer of at least 30000");
   }
 
+  const configuredCountry = (optional("PHONE_DEFAULT_COUNTRY") ?? "NL").toUpperCase();
+  if (!isSupportedCountry(configuredCountry)) {
+    throw new Error("PHONE_DEFAULT_COUNTRY must be a supported ISO 3166-1 alpha-2 country code");
+  }
+
+  const syncConfig = callSyncEnabled
+    ? {
+        accountNamespace: required("EASYBELL_ACCOUNT_NAMESPACE"),
+        destinationNumberFields: parseFieldList("AMI_DESTINATION_NUMBER_FIELDS"),
+        internalNumberMap: parseInternalNumberMap(),
+        redisUrl: required("REDIS_URL"),
+        sourceNumberFields: parseFieldList("AMI_SOURCE_NUMBER_FIELDS"),
+        twentyApiKey: required("TWENTY_API_KEY"),
+        twentyBaseUrl: parseTwentyBaseUrl(),
+      }
+    : {
+        destinationNumberFields: [],
+        internalNumberMap: Object.freeze({}),
+        sourceNumberFields: [],
+      };
+
   return {
     port: parsePort("PORT", 8080),
     amiEnabled,
@@ -61,6 +159,10 @@ export function loadConfig(): Config {
     amiHost: optional("AMI_HOST") ?? "jarvis.easybell.de",
     amiPort: parsePort("AMI_PORT", 5039),
     staleAfterMs,
+    callSyncEnabled,
+    defaultCountry: configuredCountry,
+    quietPeriodMs: parsePositiveInteger("CALL_QUIET_PERIOD_MS", 5_000),
+    ...syncConfig,
     ...(amiUsername ? { amiUsername } : {}),
     ...(amiSecret ? { amiSecret } : {}),
   };

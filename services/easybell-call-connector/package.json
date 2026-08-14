@@ -7,10 +7,15 @@
     "node": "24.x"
   },
   "scripts": {
+    "admin": "node dist/admin.js",
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ioredis": "6.0.0",
+    "libphonenumber-js": "1.13.10"
   },
   "devDependencies": {
     "@types/node": "24.10.1",
