@@ -148,7 +148,7 @@ The connector never logs authenticated frames, identifiers, or phone numbers. AM
 | `CALL_QUIET_PERIOD_MS` | Literal `5000` | No | Settling window after every known leg becomes terminal |
 | `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Durable namespaced AOF call outbox and bounded dead letters |
 | `TWENTY_BASE_URL` | Literal `https://crm.rizvanolli.com` | No | Self-hosted Twenty GraphQL origin |
-| `TWENTY_API_KEY` | Dedicated least-privilege connector key | Yes | Read People and read/create/update Calls only |
+| `TWENTY_API_KEY` | Dedicated least-privilege connector key | Yes | Read People and Companies and read/create/update Calls only; no Person or Company writes |
 
 The connector must remain one Amsterdam replica with no public domain or TCP proxy. Enable Railway Static Outbound IPs and add every assigned IPv4 address to the Easybell allowlist before setting `AMI_CONNECT_ENABLED=true`. There is no automatic TLS-to-plaintext fallback. Keep `AMI_INTERNAL_NUMBER_MAP_JSON`, Redis credentials, the Twenty key, and all provider credentials sealed. Never copy their values into logs, screenshots, issues, or pull requests.
 

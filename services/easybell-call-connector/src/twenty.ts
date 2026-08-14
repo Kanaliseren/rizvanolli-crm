@@ -1,6 +1,11 @@
 import type { CountryCode } from "libphonenumber-js";
 import type { FinalizedCallEnvelope, MatchedCall } from "./calls.js";
-import { matchPersonByExactPhone, type PersonPhoneRecord } from "./phone.js";
+import {
+  matchCompanyByExactPhone,
+  matchPersonByExactPhone,
+  type CompanyPhoneRecord,
+  type PersonPhoneRecord,
+} from "./phone.js";
 
 const FIND_CALLS = `
 query FindCallsByProviderKey($filter: CallFilterInput!, $limit: Int!) {
@@ -18,6 +23,25 @@ query FindPeopleForCallMatching($lastCursor: String, $limit: Int!) {
         id
         companyId
         phones {
+          primaryPhoneNumber
+          primaryPhoneCountryCode
+          primaryPhoneCallingCode
+          additionalPhones
+        }
+      }
+    }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+
+const FIND_COMPANIES = `
+query FindCompaniesForCallMatching($lastCursor: String, $limit: Int!) {
+  companies(first: $limit, after: $lastCursor) {
+    edges {
+      cursor
+      node {
+        id
+        phone {
           primaryPhoneNumber
           primaryPhoneCountryCode
           primaryPhoneCallingCode
@@ -69,11 +93,20 @@ export class TwentyClient {
     const existingIds = await this.findCallIds(envelope.providerCallKey);
     if (existingIds.length > 1) throw new TwentyRequestError("duplicate_provider_key", false);
     const people = envelope.externalPhoneE164 === null ? [] : await this.loadPeople();
-    const match = matchPersonByExactPhone(
+    const personMatch = matchPersonByExactPhone(
       envelope.externalPhoneE164,
       people,
       this.options.defaultCountry,
     );
+    // A unique or ambiguous Person match is authoritative. Company matching is
+    // only a fallback when no Person owns the exact normalized number.
+    const match = personMatch.matchStatus === "NO_MATCH"
+      ? matchCompanyByExactPhone(
+        envelope.externalPhoneE164,
+        await this.loadCompanies(),
+        this.options.defaultCountry,
+      )
+      : personMatch;
     const call: MatchedCall = { ...envelope, ...match };
     const input = toCallInput(call);
     const existingId = existingIds[0];
@@ -121,6 +154,31 @@ export class TwentyClient {
       seenCursors.add(lastCursor);
     } while (lastCursor);
     return people;
+  }
+
+  private async loadCompanies(): Promise<CompanyPhoneRecord[]> {
+    const companies: CompanyPhoneRecord[] = [];
+    let lastCursor: string | null = null;
+    const seenCursors = new Set<string>();
+    do {
+      const data = await this.graphql(FIND_COMPANIES, { lastCursor, limit: 60 });
+      const connection = recordProperty(data, "companies");
+      const edges = arrayProperty(connection, "edges");
+      for (const edge of edges) {
+        const node = recordProperty(edge, "node");
+        companies.push({
+          id: stringProperty(node, "id"),
+          phone: node.phone,
+        });
+      }
+      const pageInfo = recordProperty(connection, "pageInfo");
+      const hasNextPage = booleanProperty(pageInfo, "hasNextPage");
+      if (!hasNextPage) return companies;
+      lastCursor = stringProperty(pageInfo, "endCursor");
+      if (seenCursors.has(lastCursor)) throw new TwentyRequestError("invalid_pagination", false);
+      seenCursors.add(lastCursor);
+    } while (lastCursor);
+    return companies;
   }
 
   private async graphql(query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> {

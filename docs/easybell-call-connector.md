@@ -1,6 +1,6 @@
 # Easybell call connector
 
-The private `easybell-call-connector` service consumes Easybell AMI events and synchronizes one Twenty `Call` for each logical telephone call. It never receives public traffic, logs authenticated frames or phone numbers, or creates People.
+The private `easybell-call-connector` service consumes Easybell AMI events and synchronizes one Twenty `Call` for each logical telephone call. It never receives public traffic, logs authenticated frames or phone numbers, or creates People or Companies.
 
 The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://github.com/Kanaliseren/rizvanolli-crm/issues/28). Do not add provider credentials, captured raw frames, phone numbers, internal-number maps, or API keys to the issue or repository.
 
@@ -12,7 +12,7 @@ The approved implementation issue is [Kanaliseren/rizvanolli-crm#28](https://git
 - Easybell's PhoneSuite-compatible Login requires the exact `UserName` field casing and no `Events` header; conventional `Username` or any `Events` value is silently rejected.
 - Easybell owns live call-event truth. In-memory correlation groups every `Uniqueid` and destination leg under one `Linkedid`.
 - A finalized normalized call enters the private Redis AOF outbox only after `WAITAOF` confirms a local fsync. Redis owns delivery state, not canonical call history.
-- Twenty owns synchronized Calls. The connector reads People and read/creates/updates Calls through one dedicated API role. It cannot delete records or change metadata.
+- Twenty owns synchronized Calls. The connector reads People and Companies and read/creates/updates Calls through one dedicated API role. It cannot create or edit People or Companies, delete records, or change metadata.
 
 `/healthz` is liveness. `/readyz` requires a connected, authenticated, fresh AMI stream and, when call sync is enabled, a ready Redis dependency. Redis must run with AOF and `noeviction` as documented in `docs/bootstrap.md`.
 
@@ -36,7 +36,10 @@ The Call `status` field is the sole Kanban grouping and integration field. Its o
 The provider's raw `DialStatus: ABORT`, `NOANSWER`, `BUSY`, `CHANUNAVAIL`, `CONGESTION`, or `CANCEL` values are evidence used by the classifier; they are never Twenty field values. The connector persists only finalized classifications to Call `status`. It never writes Call `outcome` or converts an incomplete or ambiguous event sequence into a default `UNANSWERED` record.
 
 For the one-time live metadata change, first inventory active Call records and abort rather than guessing if any active Status is null or outside `ANSWERED`/`UNANSWERED`. Preserve existing Outcome data, then deactivate the legacy Outcome field through Twenty's metadata API so it no longer appears on Call records or views. Do not destructively delete the field, rewrite its historical values, or force unknown statuses on deleted records without a separately reviewed retention decision. The Company and Person Calls Kanbans must each have exactly the matching Answered and Unanswered groups and sort Call Date descending within both groups. Read back the Status options, Outcome field inactive/hidden state, view groups, group visibility, and descending sort after the supported mutation completes its cache invalidation. This metadata operation does not enable CRM writes in the Easybell connector.
-External numbers are normalized to E.164 with `PHONE_DEFAULT_COUNTRY=NL`. The connector scans the Person `phones` composite across the primary value and every additional value. Exactly one normalized match sets `personId`, plus `companyId` only when that Person has a Company. Zero or multiple matches stay unlinked as `NO_MATCH` or `AMBIGUOUS`; unavailable identity stays unlinked as `ANONYMOUS`. The connector never creates or edits People.
+
+External numbers are normalized to E.164 with `PHONE_DEFAULT_COUNTRY=NL`. The connector first scans the Person `phones` composite across the primary value and every additional value. Exactly one normalized Person match sets `personId`, plus `companyId` only when that Person has a Company. A unique Person match wins even when the same number is stored on a Company, and multiple Person matches are terminally `AMBIGUOUS`; neither case falls through to Company matching.
+
+Only zero Person matches allow a Company fallback. The production workspace's Company field is the singular `phone` composite, with `primaryPhoneNumber`, `primaryPhoneCountryCode`, `primaryPhoneCallingCode`, and `additionalPhones`. Exactly one normalized Company match sets only `companyId`; multiple Company matches stay unlinked as `AMBIGUOUS`, and zero remain `NO_MATCH`. Unavailable identity stays unlinked as `ANONYMOUS` without reading either object. The connector never creates or edits People or Companies.
 
 ## Idempotency, retry, and privacy
 
@@ -59,11 +62,11 @@ npm run admin -- discard <64-character-job-id>
 1. Deploy with `CALL_SYNC_ENABLED=false`. Keep the existing explicit plaintext acknowledgement and AMI credentials sealed.
 2. Verify the exact project, production environment, connector service, one Amsterdam replica, no public networking, and all static outbound IP assignments before any Railway mutation.
 3. Confirm Redis AOF and `noeviction`, then give the connector the existing private `REDIS_URL` reference.
-4. Create a dedicated Twenty API key whose role can read People and read/create/update Calls, but cannot delete records or access metadata/settings. Store it only as `TWENTY_API_KEY`.
+4. Create a dedicated Twenty API key whose role can read People and Companies and read/create/update Calls, but cannot create or edit People or Companies, delete records, or access metadata/settings. Store it only as `TWENTY_API_KEY`.
 5. Set a permanent `EASYBELL_ACCOUNT_NAMESPACE`, `PHONE_DEFAULT_COUNTRY=NL`, `CALL_QUIET_PERIOD_MS=5000`, and `TWENTY_BASE_URL=https://crm.rizvanolli.com`.
 6. From a fresh privacy-safe observation, set the exact source/destination field lists and sealed internal-number map. Do not copy observed values into tickets, logs, or Git.
 7. Enable `CALL_SYNC_ENABLED=true` and wait for deployment terminal success. Confirm `/readyz` and privacy-safe connection/outbox logs.
-8. With new user authorization, make one non-sensitive real call. Verify exactly one Twenty Call, correct direction/status/times, exact Person and optional Company relation, and no phone number in logs. Do not backfill or synthesize Calls.
+8. With new user authorization, make one non-sensitive real call. Verify exactly one Twenty Call, correct direction/status/times, exact Person or Company relation according to the precedence rules above, and no phone number in logs. Do not backfill or synthesize Calls.
 9. Exercise answered, missed, failed, transfer, and parallel-ring cases before declaring rollout complete. Inspect dead letters after each controlled case.
 
 Changing Railway Static Outbound IPs requires a redeploy before egress uses the new assignment. Recheck the assignment and Easybell allowlist together.

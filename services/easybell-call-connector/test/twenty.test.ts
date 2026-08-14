@@ -75,6 +75,100 @@ test("creates a Call linked to the one exact Person and its Company", async () =
   assert.equal(input.matchStatus, "MATCHED");
   assert.equal(input.personId, "person-1");
   assert.equal(input.companyId, "company-1");
+  assert.equal(requests.some(({ query }) => query.includes("FindCompaniesForCallMatching")), false);
+});
+
+test("falls back to the exact Company phone when no Person matches", async () => {
+  const requests: GraphqlRequest[] = [];
+  const client = new TwentyClient({
+    apiKey: "test-api-key",
+    baseUrl: "https://crm.example.invalid",
+    defaultCountry: "NL",
+    fetchImpl: async (_input, init) => {
+      const body = request(init);
+      requests.push(body);
+      if (body.query.includes("FindCallsByProviderKey")) {
+        return response({ calls: { edges: [] } });
+      }
+      if (body.query.includes("FindPeopleForCallMatching")) {
+        return response({ people: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } });
+      }
+      if (body.query.includes("FindCompaniesForCallMatching")) {
+        return response({
+          companies: {
+            edges: [{
+              cursor: "company-cursor",
+              node: {
+                id: "company-1",
+                phone: {
+                  primaryPhoneNumber: ["202", "555", "0123"].join(""),
+                  primaryPhoneCallingCode: "+1",
+                  primaryPhoneCountryCode: "US",
+                  additionalPhones: null,
+                },
+              },
+            }],
+            pageInfo: { hasNextPage: false, endCursor: "company-cursor" },
+          },
+        });
+      }
+      return response({ createCall: { id: "call-1" } });
+    },
+  });
+
+  assert.equal(await client.synchronize(envelope), "created");
+  const companyLookup = requests.find(({ query }) => query.includes("FindCompaniesForCallMatching"));
+  assert(companyLookup);
+  assert.match(companyLookup.query, /\bphone\s*\{/);
+  const create = requests.find(({ query }) => query.includes("CreateEasybellCall"));
+  assert(create);
+  const input = create.variables.input as Record<string, unknown>;
+  assert.equal(input.matchStatus, "MATCHED");
+  assert.equal(input.personId, null);
+  assert.equal(input.companyId, "company-1");
+});
+
+test("ambiguous People are terminal and never fall through to Companies", async () => {
+  const requests: GraphqlRequest[] = [];
+  const duplicatePhone = {
+    primaryPhoneNumber: ["202", "555", "0123"].join(""),
+    primaryPhoneCallingCode: "+1",
+    primaryPhoneCountryCode: "US",
+    additionalPhones: null,
+  };
+  const client = new TwentyClient({
+    apiKey: "test-api-key",
+    baseUrl: "https://crm.example.invalid",
+    defaultCountry: "NL",
+    fetchImpl: async (_input, init) => {
+      const body = request(init);
+      requests.push(body);
+      if (body.query.includes("FindCallsByProviderKey")) {
+        return response({ calls: { edges: [] } });
+      }
+      if (body.query.includes("FindPeopleForCallMatching")) {
+        return response({
+          people: {
+            edges: [
+              { cursor: "person-1", node: { id: "person-1", companyId: "company-1", phones: duplicatePhone } },
+              { cursor: "person-2", node: { id: "person-2", companyId: "company-2", phones: duplicatePhone } },
+            ],
+            pageInfo: { hasNextPage: false, endCursor: "person-2" },
+          },
+        });
+      }
+      return response({ createCall: { id: "call-1" } });
+    },
+  });
+
+  assert.equal(await client.synchronize(envelope), "created");
+  assert.equal(requests.some(({ query }) => query.includes("FindCompaniesForCallMatching")), false);
+  const create = requests.find(({ query }) => query.includes("CreateEasybellCall"));
+  assert(create);
+  const input = create.variables.input as Record<string, unknown>;
+  assert.equal(input.matchStatus, "AMBIGUOUS");
+  assert.equal(input.personId, null);
+  assert.equal(input.companyId, null);
 });
 
 test("an uncertain create response retries through lookup and update, never a second create", async () => {
@@ -94,6 +188,10 @@ test("an uncertain create response retries through lookup and update, never a se
       if (body.query.includes("FindPeopleForCallMatching")) {
         operations.push("people");
         return response({ people: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } });
+      }
+      if (body.query.includes("FindCompaniesForCallMatching")) {
+        operations.push("companies");
+        return response({ companies: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } });
       }
       if (body.query.includes("CreateEasybellCall")) {
         operations.push("create");
