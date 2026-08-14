@@ -304,12 +304,35 @@ grep -Fq 'refresh again with `inventory = await loadInventory()`' "$google_runbo
 grep -Fq 'Do not use Twenty' "$google_runbook" || \
   fail 'Google rollback must prohibit destructive account removal'
 
+easybell_runbook="$repo_root/docs/easybell-call-connector.md"
+for required_easybell_setting in \
+  '`CALL_SYNC_ENABLED` | Initially literal `false`' \
+  '`EASYBELL_ACCOUNT_NAMESPACE` | Stable non-secret account slug' \
+  '`AMI_SOURCE_NUMBER_FIELDS` | Reviewed comma-separated AMI field names' \
+  '`AMI_DESTINATION_NUMBER_FIELDS` | Reviewed comma-separated AMI field names' \
+  '`AMI_INTERNAL_NUMBER_MAP_JSON` | Exact AMI-number-to-extension JSON map' \
+  '`PHONE_DEFAULT_COUNTRY` | Literal `NL`' \
+  '`CALL_QUIET_PERIOD_MS` | Literal `5000`' \
+  '`TWENTY_API_KEY` | Dedicated least-privilege connector key'; do
+  grep -Fq "$required_easybell_setting" "$environment_doc" || \
+    fail "missing Easybell connector setting: $required_easybell_setting"
+done
+grep -Fq 'field is not protected by a Twenty uniqueness constraint' "$easybell_runbook" || \
+  fail 'Easybell runbook must document application-level provider-key idempotency'
+grep -Fq 'WAITAOF' "$easybell_runbook" || \
+  fail 'Easybell runbook must document AOF-confirmed call admission'
+grep -Fq 'npm run admin -- list' "$easybell_runbook" || \
+  fail 'Easybell runbook must document privacy-safe dead-letter inspection'
+grep -Fq 'Do not backfill or synthesize Calls' "$easybell_runbook" || \
+  fail 'Easybell rollout must require a newly authorized real call'
+
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)
 (cd "$connector_root" && npm ci --ignore-scripts)
 (cd "$connector_root" && npm test)
 (cd "$connector_root" && npm run typecheck)
+(cd "$connector_root" && npm run build)
 (cd "$connector_root" && npm audit --omit=dev)
 
 printf 'verify: all static checks passed\n'

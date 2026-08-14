@@ -6,13 +6,20 @@ export interface Readiness {
   reason: string;
 }
 
-export function amiReadiness(enabled: boolean, status: AmiStatus, now: number, staleAfterMs: number): Readiness {
+export function amiReadiness(
+  enabled: boolean,
+  status: AmiStatus,
+  now: number,
+  staleAfterMs: number,
+  syncReady = true,
+): Readiness {
   if (!enabled) return { ready: false, reason: "AMI connection is staged but disabled" };
   if (!status.connected) return { ready: false, reason: "AMI is disconnected" };
   if (!status.authenticated) return { ready: false, reason: "AMI is not authenticated" };
   if (!status.lastFrameAt || now - status.lastFrameAt > staleAfterMs) {
     return { ready: false, reason: "AMI frame stream is stale" };
   }
+  if (!syncReady) return { ready: false, reason: "Call synchronization is unavailable" };
   return { ready: true, reason: "AMI stream is healthy" };
 }
 

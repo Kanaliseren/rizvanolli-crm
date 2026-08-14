@@ -12,6 +12,16 @@ const managed = [
   "AMI_USERNAME",
   "AMI_SECRET",
   "AMI_STALE_AFTER_MS",
+  "CALL_SYNC_ENABLED",
+  "CALL_QUIET_PERIOD_MS",
+  "EASYBELL_ACCOUNT_NAMESPACE",
+  "AMI_SOURCE_NUMBER_FIELDS",
+  "AMI_DESTINATION_NUMBER_FIELDS",
+  "AMI_INTERNAL_NUMBER_MAP_JSON",
+  "PHONE_DEFAULT_COUNTRY",
+  "REDIS_URL",
+  "TWENTY_API_KEY",
+  "TWENTY_BASE_URL",
 ] as const;
 
 function withEnvironment(values: Record<string, string | undefined>, run: () => void): void {
@@ -57,5 +67,39 @@ test("allows plaintext only with the explicit acknowledgement", () => {
 test("requires AMI credentials only when connection is enabled", () => {
   withEnvironment({ AMI_CONNECT_ENABLED: "true" }, () => {
     assert.throws(() => loadConfig(), /AMI_USERNAME and AMI_SECRET/);
+  });
+});
+
+test("requires an explicit provider field and internal-number mapping for call sync", () => {
+  withEnvironment({
+    AMI_CONNECT_ENABLED: "true",
+    AMI_USERNAME: "test-user",
+    AMI_SECRET: "test-secret",
+    CALL_SYNC_ENABLED: "true",
+  }, () => {
+    assert.throws(() => loadConfig(), /EASYBELL_ACCOUNT_NAMESPACE/);
+  });
+});
+
+test("loads the guarded call synchronization configuration", () => {
+  withEnvironment({
+    AMI_CONNECT_ENABLED: "true",
+    AMI_USERNAME: "test-user",
+    AMI_SECRET: "test-secret",
+    CALL_SYNC_ENABLED: "true",
+    EASYBELL_ACCOUNT_NAMESPACE: "test-account",
+    AMI_SOURCE_NUMBER_FIELDS: "CallerIDNum",
+    AMI_DESTINATION_NUMBER_FIELDS: "DestCallerIDNum,DialString",
+    AMI_INTERNAL_NUMBER_MAP_JSON: '{"101":"101"}',
+    REDIS_URL: "redis://example.invalid",
+    TWENTY_API_KEY: "test-only-api-key",
+    TWENTY_BASE_URL: "https://crm.example.invalid",
+  }, () => {
+    const config = loadConfig();
+    assert.equal(config.callSyncEnabled, true);
+    assert.deepEqual(config.sourceNumberFields, ["CallerIDNum"]);
+    assert.deepEqual(config.destinationNumberFields, ["DestCallerIDNum", "DialString"]);
+    assert.deepEqual(config.internalNumberMap, { "101": "101" });
+    assert.equal(config.defaultCountry, "NL");
   });
 });
