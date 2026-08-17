@@ -18,5 +18,8 @@
   },
   "devDependencies": {
     "nodemailer": "9.0.5"
+  },
+  "overrides": {
+    "deepmerge-ts": "8.0.1"
   }
 }
