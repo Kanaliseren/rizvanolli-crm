@@ -54,16 +54,22 @@ export default defineObject({
   icon: 'IconMail',
   isSearchable: true,
   // Access control for members is enforced by the §8 per-role object
-  // overrides. The UI flags below are additionally set for usability: replicas
-  // are connector-owned, so nothing should ever be hand-created or cell-edited
-  // — and with editing off, tapping a row opens the record instead of an
-  // editor (the practical way to read a body, especially on mobile).
+  // overrides. isUICreatable is off because replicas are connector-owned.
+  // isUIEditable must stay TRUE even though nothing should be hand-edited:
+  // in v2.31.1, RecordTableCellDisplayMode.handleClick stopPropagation()s and
+  // then no-ops when the cell is read-only, so a UI-read-only object's table
+  // rows cannot be opened by tap at all on touch devices (the hover expand
+  // button never mounts there). With editing enabled, a first-column tap runs
+  // openTableCell's label-identifier branch, which navigates — making the
+  // whole Subject cell the mobile tap-to-read target. Member edits are still
+  // blocked by the role overrides; admin cell-edits on derived fields are
+  // reverted by the nightly re-projection.
   // KNOWN DIVERGENCE from the metadata fallback: UpdateObjectPayload exposes
   // no isUICreatable/isUIEditable/openRecordIn, so the fallback path cannot
-  // replicate these three flags; on a fallback-provisioned workspace they
-  // stay at their defaults. Record-level protection is identical either way.
+  // replicate these flags; on a fallback-provisioned workspace they stay at
+  // their defaults. Record-level protection is identical either way.
   isUICreatable: false,
-  isUIEditable: false,
+  isUIEditable: true,
   openRecordIn: ObjectOpenRecordIn.RECORD_PAGE,
   labelIdentifierFieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.name,
   fields: [
