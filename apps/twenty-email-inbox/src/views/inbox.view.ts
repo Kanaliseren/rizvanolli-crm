@@ -1,10 +1,11 @@
 /**
  * The "Inbox" list view (plan §5).
  *
- * Columns: name (subject), direction, fromHandle, recipients, teamMembers,
- * receivedAt. `body` is deliberately NOT a column — sensitive content must not
- * appear in list previews; it is visible only after opening a record (§11).
- * The source* diagnostic fields and the Person/Company relations are likewise
+ * Columns: name (subject), direction, fromHandle, person, company, recipients,
+ * teamMembers, receivedAt. `body` is deliberately NOT a column — sensitive
+ * content must not appear in list previews; it is visible only after opening a
+ * record (§11). The Person/Company relation columns give one-tap navigation
+ * from a message row to the CRM contact. The source* diagnostic fields are
  * left off the default column set; they remain available through the view's
  * field picker and filters.
  *
@@ -56,21 +57,33 @@ export default defineView({
       isVisible: true,
     },
     {
+      universalIdentifier: INBOX_VIEW_FIELD.person,
+      fieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.person,
+      position: 3,
+      isVisible: true,
+    },
+    {
+      universalIdentifier: INBOX_VIEW_FIELD.company,
+      fieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.company,
+      position: 4,
+      isVisible: true,
+    },
+    {
       universalIdentifier: INBOX_VIEW_FIELD.recipients,
       fieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.recipients,
-      position: 3,
+      position: 5,
       isVisible: true,
     },
     {
       universalIdentifier: INBOX_VIEW_FIELD.teamMembers,
       fieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.teamMembers,
-      position: 4,
+      position: 6,
       isVisible: true,
     },
     {
       universalIdentifier: INBOX_VIEW_FIELD.receivedAt,
       fieldMetadataUniversalIdentifier: INBOX_EMAIL_FIELD.receivedAt,
-      position: 5,
+      position: 7,
       isVisible: true,
     },
   ],

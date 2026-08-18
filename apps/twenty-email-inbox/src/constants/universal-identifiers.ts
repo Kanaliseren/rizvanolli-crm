@@ -85,6 +85,8 @@ export const INBOX_VIEW_FIELD = {
   name: '83035310-6bc0-4f5c-a572-36ce8b53b4fd',
   direction: '98ece972-73d7-43ef-adc3-d360a4e71ea4',
   fromHandle: '8036ed08-d4d0-4db9-a4d8-94b5965ebb63',
+  person: '9e2a8b01-6bf2-41c3-85c4-7f944c0444c3',
+  company: '03d95f3e-c813-41f1-8efd-802e9bf6e6a4',
   recipients: 'c5bbee89-21f8-4936-b226-7badbdacceb4',
   teamMembers: '09a23232-ece6-4172-958a-d8b8b9e4da66',
   receivedAt: '311b613d-58cd-4a1c-9638-61b4284c5487',
