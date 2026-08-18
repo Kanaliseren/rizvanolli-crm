@@ -177,11 +177,24 @@ function handlesOf(participants: SourceParticipant[]): string[] {
   return handles;
 }
 
+/**
+ * Twenty redacts fields the reader may not see by substituting this literal
+ * sentinel for the value — the read succeeds, so nothing else fails. A channel
+ * below Everything visibility would therefore silently replicate the sentinel
+ * as email content (staging gate finding, 2026-08-18). An exact-match hit is a
+ * permission fault, and permission faults fail closed connector-wide (§10);
+ * the fix is the runbook's visibility procedure, not a retry.
+ */
+const REDACTION_SENTINEL = "FIELD_RESTRICTED_ADDITIONAL_PERMISSIONS_REQUIRED";
+
 export function projectEmail(
   join: MessageJoin,
   options: { bodyMaxBytes: number; companyByPersonId: Map<string, string | null> },
 ): ProjectedEmail {
   const { associations, message, participants } = join;
+  if (message.subject === REDACTION_SENTINEL || message.text === REDACTION_SENTINEL) {
+    throw new TwentyRequestError("content_redacted", false);
+  }
   const direction = computeDirection(associations);
   const from = participants.find((participant) => role(participant) === "from");
   const to = participants.filter((participant) => role(participant) === "to");

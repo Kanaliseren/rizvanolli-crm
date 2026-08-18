@@ -301,6 +301,65 @@ test("a unique violation is classified permanently, without leaking the message"
   );
 });
 
+test("the live v2.31.1 duplicate-entry shape classifies as unique_violation, not a fatal fault", async () => {
+  // Verified against a real self-hosted v2.31.1 server (staging gate run,
+  // 2026-08-18): the GraphQL surface never carries the PostgreSQL wording.
+  const liveServerError = {
+    message: "A duplicate entry was detected",
+    extensions: {
+      code: "BAD_USER_INPUT",
+      userFriendlyMessage:
+        "This inboxEmail already exists. Please use a different value.",
+    },
+  };
+  const twenty = client(async () =>
+    new Response(JSON.stringify({ errors: [liveServerError] }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+  await assert.rejects(
+    twenty.createEmail({
+      body: "",
+      companyId: null,
+      direction: "INCOMING",
+      fromHandle: "",
+      fromName: "",
+      name: "(no subject)",
+      personId: null,
+      receivedAt: null,
+      recipients: "",
+      sourceCursor: null,
+      sourceMessageId: messageId,
+      sourceThreadId: null,
+      teamMembers: "",
+    }),
+    (error: unknown) => {
+      const failure = error as TwentyRequestError;
+      assert.equal(failure.category, "unique_violation");
+      assert.equal(failure.retryable, false);
+      assert.equal(isFatalTwentyError(failure), false);
+      assert.equal(failure.message.includes("duplicate entry"), false);
+      return true;
+    },
+  );
+});
+
+test("a duplicate-entry message alone classifies as unique_violation even without extensions", async () => {
+  const twenty = client(async () =>
+    new Response(
+      JSON.stringify({ errors: [{ message: "A duplicate entry was detected" }] }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    ));
+  await assert.rejects(
+    twenty.findEmailsBySourceMessageIds([messageId]),
+    (error: unknown) => {
+      const failure = error as TwentyRequestError;
+      assert.equal(failure.category, "unique_violation");
+      return true;
+    },
+  );
+});
+
 test("only message-scoped permanent errors stay per-message; the rest fail closed", () => {
   assert.equal(isFatalTwentyError(new TwentyRequestError("http_403", false)), true);
   assert.equal(isFatalTwentyError(new TwentyRequestError("graphql_error", false)), true);
