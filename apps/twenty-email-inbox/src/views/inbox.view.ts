@@ -20,7 +20,12 @@
  * fallback script creates the identical sort anyway, so both provisioning paths
  * still end up equivalent.
  */
-import { defineView, ViewSortDirection, ViewType } from 'twenty-sdk/define';
+import {
+  defineView,
+  ViewOpenRecordIn,
+  ViewSortDirection,
+  ViewType,
+} from 'twenty-sdk/define';
 
 import {
   INBOX_EMAIL_FIELD,
@@ -37,6 +42,9 @@ export default defineView({
   type: ViewType.TABLE,
   icon: 'IconMail',
   position: 0,
+  // Full-page record open: the reliable way to read a body from the list,
+  // especially on mobile where the side panel is cramped.
+  openRecordIn: ViewOpenRecordIn.RECORD_PAGE,
   fields: [
     {
       universalIdentifier: INBOX_VIEW_FIELD.name,
