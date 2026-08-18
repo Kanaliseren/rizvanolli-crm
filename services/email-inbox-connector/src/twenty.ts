@@ -493,7 +493,16 @@ export class TwentyClient {
  * GraphQL errors are classified by code and by a unique-violation signature.
  * The signature is inspected here and immediately discarded: neither the
  * message nor the response body ever leaves this function.
+ *
+ * Twenty v2.31.1 reports a unique violation as `message: "A duplicate entry
+ * was detected"` under `code: BAD_USER_INPUT`, with the "already exists"
+ * phrasing only in `extensions.userFriendlyMessage` — the PostgreSQL driver
+ * wording never reaches the GraphQL surface. All three shapes are matched so
+ * the violation classifies as message-scoped, not as a permanent fault.
  */
+const UNIQUE_VIOLATION_SIGNATURE =
+  /duplicate key value violates unique constraint|already exists|duplicate entry was detected/i;
+
 function classifyGraphqlErrors(errors: unknown[]): TwentyRequestError {
   const permanentCodes = new Set([
     "BAD_USER_INPUT",
@@ -505,7 +514,11 @@ function classifyGraphqlErrors(errors: unknown[]): TwentyRequestError {
   for (const error of errors) {
     if (!isRecord(error)) continue;
     const message = typeof error.message === "string" ? error.message : "";
-    if (/duplicate key value violates unique constraint|already exists/i.test(message)) {
+    const friendly =
+      isRecord(error.extensions) && typeof error.extensions.userFriendlyMessage === "string"
+        ? error.extensions.userFriendlyMessage
+        : "";
+    if (UNIQUE_VIOLATION_SIGNATURE.test(message) || UNIQUE_VIOLATION_SIGNATURE.test(friendly)) {
       return new TwentyRequestError("unique_violation", false);
     }
     if (isRecord(error.extensions)) {

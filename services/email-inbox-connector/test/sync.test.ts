@@ -21,7 +21,7 @@ import {
   projectEmail,
   truncateBody,
 } from "../src/sync.js";
-import { TwentyRequestError } from "../src/twenty.js";
+import { isFatalTwentyError, TwentyRequestError } from "../src/twenty.js";
 
 const PERSON = "aaaaaaaa-1111-4111-8111-111111111111";
 const COMPANY = "bbbbbbbb-1111-4111-8111-111111111111";
@@ -76,6 +76,29 @@ function project(join: Partial<MessageJoin>, bodyMaxBytes = 100_000): ProjectedE
 // ---------------------------------------------------------------------------
 // Projection
 // ---------------------------------------------------------------------------
+
+test("a redaction sentinel in subject or body fails closed instead of replicating", () => {
+  // Twenty substitutes this literal for fields the reader may not see; a
+  // channel below Everything visibility would otherwise store it as content.
+  const SENTINEL = "FIELD_RESTRICTED_ADDITIONAL_PERMISSIONS_REQUIRED";
+  for (const overrides of [{ text: SENTINEL }, { subject: SENTINEL }]) {
+    assert.throws(
+      () => project({ message: message(overrides) }),
+      (error: unknown) => {
+        const failure = error as TwentyRequestError;
+        assert.equal(failure.category, "content_redacted");
+        assert.equal(failure.retryable, false);
+        assert.equal(isFatalTwentyError(failure), true);
+        return true;
+      },
+    );
+  }
+  // A body that merely mentions the sentinel inside longer text is real mail.
+  const mentioning = project({
+    message: message({ text: `The API returned FIELD_RESTRICTED_ADDITIONAL_PERMISSIONS_REQUIRED today.` }),
+  });
+  assert.equal(mentioning.body.includes("FIELD_RESTRICTED"), true);
+});
 
 test("direction is recomputed from the complete current association set", () => {
   assert.equal(computeDirection([association({ direction: "INCOMING" })]), "INCOMING");
