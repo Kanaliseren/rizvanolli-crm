@@ -152,6 +152,28 @@ The connector never logs authenticated frames, identifiers, or phone numbers. AM
 
 The connector must remain one Amsterdam replica with no public domain or TCP proxy. Enable Railway Static Outbound IPs and add every assigned IPv4 address to the Easybell allowlist before setting `AMI_CONNECT_ENABLED=true`. There is no automatic TLS-to-plaintext fallback. Keep `AMI_INTERNAL_NUMBER_MAP_JSON`, Redis credentials, the Twenty key, and all provider credentials sealed. Never copy their values into logs, screenshots, issues, or pull requests.
 
+## Email inbox connector only
+
+The connector projects full Twenty message subjects and plain-text bodies into the workspace Email object, so synchronization starts disabled and access overrides must be verified before records exist. Keep `EMAIL_SYNC_ENABLED=false` until the app or metadata fallback, unique index, role inventory, full-content API read, Redis AOF, dedicated least-privilege key, request budget, quarantine operations, and controlled-message plan have passed the gates in `docs/email-inbox.md`. Redis and logs store no message content, handles, names, or addresses.
+
+| Variable | Value/source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `TWENTY_BASE_URL` | Literal `https://crm.rizvanolli.com` | No | Self-hosted Twenty GraphQL origin |
+| `TWENTY_API_KEY` | Dedicated least-privilege connector key | Yes | Read required internal messaging objects and People; read/create/update/destroy Email only, with no soft-delete or unrelated writes |
+| `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Namespaced cursor, retry, quarantine, refresh, completeness, and sweep metadata only; never message content |
+| `EMAIL_SYNC_ENABLED` | Initially literal `false` | No | Master gate for source reads, projection, refresh, and reconciliation; a staged `false` deploy is healthy and still allows the admin CLI, which needs only `REDIS_URL` |
+| `POLL_INTERVAL_MS` | Literal `60000` | No | Incremental synchronization cadence in milliseconds |
+| `PAGE_SIZE` | Literal `60` | No | Association page size before paginated bulk joins |
+| `THROTTLE_RPM` | Literal `30` | No | Connector request budget within Twenty's shared 100-request-per-minute workspace limit |
+| `BODY_MAX_BYTES` | Literal `100000` | No | Maximum stored plain-text body size before truncation marker |
+| `REFRESH_WINDOW_DAYS` | Literal `90` | No | Nightly derived-field refresh horizon; the weekly pass still covers all records |
+| `QUARANTINE_AFTER_MS` | Literal `21600000` (six hours) | No | Wall-clock bound before one failing message enters metadata-only quarantine |
+| `RETAIN_ORPHANS` | Literal `false` | No | Permanently destroys replicas absent from two clean source crawls |
+| `DELETE_GUARD_PCT` | Literal `20` | No | Aborts a deletion sweep when the proposed destroy set exceeds this percentage |
+| `FORCE_RECONCILE` | Normally unset | No | Single-use reviewed nonce authorizing exactly one intended mass-deletion sweep |
+
+The service must remain one Amsterdam replica on Railway private networking with no public domain or TCP proxy. Seal the dedicated `TWENTY_API_KEY` and the private `REDIS_URL` reference; never reuse a human, administrator, Easybell, or automation key. `FORCE_RECONCILE` is a single-use operational authorization, is normally unset, must be removed after the one approved sweep, and must be confirmed unset after any Redis loss before restart.
+
 ## Rotation
 
 Rotate database, Redis, S3, OAuth, bridge SMTP, and Resend credentials using provider-specific procedures. Follow `docs/email-delivery.md` for the coordinated email rotation and `docs/google-connection.md` for Google OAuth rotation and rollback. Test each rotation in a non-production environment first. For `ENCRYPTION_KEY`, use Twenty's documented `FALLBACK_ENCRYPTION_KEY` rotation procedure; define `FALLBACK_ENCRYPTION_KEY` only during that controlled rotation and remove it afterward. An unplanned replacement can make encrypted data unreadable. Rotate `APP_SECRET` separately according to Twenty's documented session/signing impact.

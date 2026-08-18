@@ -1,0 +1,19 @@
+{
+  "name": "twenty-email-inbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Twenty app packaging the workspace-wide Email Inbox object, view and sidebar entry.",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "twenty-client-sdk": "2.31.0",
+    "twenty-sdk": "2.31.0",
+    "typescript": "7.0.2"
+  }
+}

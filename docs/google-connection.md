@@ -68,16 +68,16 @@ References: Google's [Gmail push guide](https://developers.google.com/workspace/
 
 ## Approved account and Workspace access
 
-The initial connected mailbox must be supplied to the operator through the approved out-of-band change record; do not store a personal address in this repository. Before rollout, confirm that exact account is active in the same Google Workspace organisation as the Cloud project and has both Gmail and Google Calendar services enabled.
+Production has two approved connected Google Workspace mailboxes: Nand's and Dren's. Each exact address is supplied and approved through the out-of-band change record; do not store personal addresses in this repository. Before rollout or reconnection, confirm both exact accounts are active in the same Google Workspace organisation as the Cloud project and have Gmail and Google Calendar services enabled.
 
 An Internal OAuth audience limits who can start consent, but Google Workspace API Controls can still block high-risk Gmail scopes. After creating the OAuth client and before connecting Twenty:
 
 1. In Google Admin, go to **Security → Access and data control → API controls → Manage Third-Party App Access**.
 2. Locate the app by its OAuth client ID and configure **Specific Google data** access for the exact scopes in this runbook.
-3. Apply the rule only to the smallest existing organisational unit or access group containing the approved mailbox. Do not grant the client trusted access across the whole organisation. If no suitably narrow unit or group exists, stop and create a dedicated access group through a reviewed admin change.
-4. Confirm the approved target mailbox can authorize the listed scopes and that an unrelated Workspace account cannot use this client.
+3. Apply the rule only to the smallest existing organisational unit or access group containing both approved mailbox owners. Do not grant the client trusted access across the whole organisation. If no suitably narrow unit or group exists, stop and create a dedicated access group through a reviewed admin change.
+4. Confirm each approved mailbox owner can authorize the listed scopes with their exact approved account and that an unrelated Workspace account cannot use this client.
 
-Twenty does not implement a mailbox-email allowlist for this provider. Its authenticated callback accepts the Google profile returned for the workspace member who started the flow. Canonicalize the approved target mailbox and returned handle with `trim().toLowerCase()` and require exact equality before enabling either channel or starting initial sync. Remove any mismatched account before it can sync.
+Twenty does not implement a mailbox-email allowlist for this provider. Its authenticated callback accepts the Google profile returned for the workspace member who started the flow. For each owner, apply the same rule: Canonicalize the approved target mailbox and returned handle with `trim().toLowerCase()` and require exact equality before enabling that owner's channels or starting initial sync. Apply this invariant to every approved current or future mailbox, and remove any mismatched account before it can sync.
 
 ## Railway rollout
 
@@ -133,23 +133,24 @@ This emergency cutoff also stops polling. Restoring polling-only sync while reta
 
 ## Initial account connection
 
-Connect one designated administrator mailbox before inviting other members:
+Connect each approved mailbox owner separately, currently Nand and Dren. Before any future mailbox owner connects, disclose and obtain approval that Twenty stores the synchronized subject and body and that, after the required workspace announcement and `Everything` visibility setting, every workspace member can read that full content through Inbox. Supply each exact approved address out of band; never add it to this repository.
 
-1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.31.1 imports and stores full message subjects/bodies and calendar event details, and the connected-account owner can see the full content. The visibility setting only limits what other workspace members can read.
+1. Before starting OAuth, acknowledge that metadata visibility is not data minimisation: Twenty v2.31.1 imports and stores full message subjects/bodies and calendar event details. For this workspace, each approved message channel is set to `Everything` only in email-inbox rollout Phase 3, after the owner announcement, and the synchronized subject and body then become readable workspace-wide through the read-only Inbox. Calendar visibility remains a separate setting.
 2. In Twenty, go to **Settings → Accounts → Add account → Continue with Google**.
-3. Select only the approved Google account and review the consent screen against the scope list above.
-4. Canonicalize the returned connected-account handle and approved target mailbox with `trim().toLowerCase()` and require exact equality before allowing initial sync.
-5. Start with least-visible collaboration settings: metadata-only message visibility, metadata-only calendar visibility, internal-email sync off, contact auto-creation off, and only the required Inbox and Sent folders selected. Keep broader folders and full-content sharing disabled until the workspace owner approves their exposure.
+3. Select only that owner's approved Google account and review the consent screen against the scope list above.
+4. Canonicalize the returned connected-account handle and that owner's approved target mailbox with `trim().toLowerCase()` and require exact equality before allowing initial sync.
+5. Before the Phase 3 announcement, do not change message visibility to `Everything`. After the announcement, each mailbox owner must set message visibility to `Everything`. Keep calendar visibility metadata-only, internal-email sync off, contact auto-creation off, and only the required Inbox and Sent folders selected. Broader folders require separate approval.
 6. Send a single non-sensitive test message to an external test contact, reply from Gmail, and create one non-sensitive calendar event with that contact.
 7. Confirm the outbound message, Gmail reply, and calendar event appear on the expected Twenty record after the sync interval. Twenty's incremental Gmail history sync includes added messages from selected folders, so replies and sent messages are imported without routing through the Resend system-email bridge.
 8. Confirm no internal-only mail or unrelated folders were imported and no unexpected People or Companies were auto-created.
+9. Repeat the exact-account and acceptance procedure for every approved mailbox owner. Do not infer approval for one owner from another owner's successful connection.
 
 ## Rollback and rotation
 
 The provider flags control connection availability; they do not disable channels already stored in Twenty. To stop sync while preserving imported CRM records:
 
 1. Set `MESSAGING_PROVIDER_GMAIL_ENABLED=false` and `CALENDAR_PROVIDER_GOOGLE_ENABLED=false` on the server first, then wait for `SUCCESS` and confirm **Add account** no longer offers Google. This closes the connection race before channel shutdown.
-2. Sign in to Twenty as the connected-account owner and open the browser developer console on `https://crm.rizvanolli.com`. The v2.31.1 settings UI has no synchronization toggle, so use the authenticated metadata API below. It inventories only the signed-in member's own channels; every connected-account owner must repeat this procedure if the rollout is expanded.
+2. Sign in to Twenty as the connected-account owner and open the browser developer console on `https://crm.rizvanolli.com`. The v2.31.1 settings UI has no synchronization toggle, so use the authenticated metadata API below. It inventories only the signed-in member's own channels; every current connected-account owner must perform this per-owner procedure.
 3. Run this inventory helper. It uses the current Twenty session and prints channel IDs, handles, enablement, and last-sync timestamps, but never prints the access token:
 
    ```js
