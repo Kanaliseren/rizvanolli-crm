@@ -9,6 +9,10 @@ bridge_root="$repo_root/services/email-bridge"
 bridge_dockerfile="$bridge_root/Dockerfile"
 connector_root="$repo_root/services/easybell-call-connector"
 connector_dockerfile="$connector_root/Dockerfile"
+inbox_connector_root="$repo_root/services/email-inbox-connector"
+inbox_connector_dockerfile="$inbox_connector_root/Dockerfile"
+inbox_app_root="$repo_root/apps/twenty-email-inbox"
+scripts_root="$repo_root/scripts"
 cliproxy_root="$repo_root/services/cliproxy"
 cliproxy_dockerfile="$cliproxy_root/Dockerfile"
 
@@ -22,11 +26,13 @@ for required_file in \
   "$worker_dockerfile" \
   "$bridge_dockerfile" \
   "$connector_dockerfile" \
+  "$inbox_connector_dockerfile" \
   "$cliproxy_dockerfile" \
   "$repo_root/services/server/railway.json" \
   "$repo_root/services/worker/railway.json" \
   "$bridge_root/railway.json" \
   "$connector_root/railway.json" \
+  "$inbox_connector_root/railway.json" \
   "$cliproxy_root/railway.json" \
   "$cliproxy_root/config.yaml" \
   "$cliproxy_root/entrypoint.sh" \
@@ -34,11 +40,20 @@ for required_file in \
   "$repo_root/.github/workflows/propose-twenty-upgrade.yml" \
   "$repo_root/.github/workflows/verify-twenty-image.yml" \
   "$bridge_root/package-lock.json" \
-  "$connector_root/package-lock.json"; do
+  "$connector_root/package-lock.json" \
+  "$inbox_connector_root/package-lock.json" \
+  "$inbox_app_root/package.json" \
+  "$inbox_app_root/package-lock.json" \
+  "$inbox_app_root/application.config.ts" \
+  "$inbox_app_root/src/application.config.ts" \
+  "$scripts_root/package.json" \
+  "$scripts_root/package-lock.json" \
+  "$scripts_root/email-inbox-metadata.ts" \
+  "$repo_root/docs/email-inbox.md"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
 
-for service_name in server worker email-bridge easybell-call-connector cliproxy; do
+for service_name in server worker email-bridge easybell-call-connector email-inbox-connector cliproxy; do
   grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \
     "$repo_root/services/$service_name/railway.json" || \
     fail "$service_name must deploy only for changes in its service directory"
@@ -84,6 +99,10 @@ grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email brid
 connector_images="$(awk '$1 == "FROM" { print $2 }' "$connector_dockerfile" | sort -u)"
 [[ "$connector_images" == "$expected_node_image" ]] || fail 'Easybell connector image is not the approved pinned release'
 grep -Fq 'CMD ["node", "dist/index.js"]' "$connector_dockerfile" || fail 'Easybell connector command is not explicit'
+
+inbox_connector_images="$(awk '$1 == "FROM" { print $2 }' "$inbox_connector_dockerfile" | sort -u)"
+[[ "$inbox_connector_images" == "$expected_node_image" ]] || fail 'email inbox connector image is not the approved pinned release'
+grep -Fq 'CMD ["node", "dist/index.js"]' "$inbox_connector_dockerfile" || fail 'email inbox connector command is not explicit'
 
 expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.135@sha256:53162ac4ebf4f399b729a80830ad13e992add2430e1387a54e09a192987f6df3'
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
@@ -164,9 +183,10 @@ server = json.loads((root / "services/server/railway.json").read_text())
 worker = json.loads((root / "services/worker/railway.json").read_text())
 bridge = json.loads((root / "services/email-bridge/railway.json").read_text())
 connector = json.loads((root / "services/easybell-call-connector/railway.json").read_text())
+inbox_connector = json.loads((root / "services/email-inbox-connector/railway.json").read_text())
 cliproxy = json.loads((root / "services/cliproxy/railway.json").read_text())
 
-for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("easybell-call-connector", connector), ("cliproxy", cliproxy)):
+for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("easybell-call-connector", connector), ("email-inbox-connector", inbox_connector), ("cliproxy", cliproxy)):
     if config.get("build", {}).get("builder") != "DOCKERFILE":
         raise SystemExit(f"verify: {name} must use the Dockerfile builder")
     if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
@@ -189,6 +209,8 @@ if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email bridge health check must be /healthz")
 if connector.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: Easybell connector health check must be /healthz")
+if inbox_connector.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: email inbox connector health check must be /healthz")
 if cliproxy.get("deploy", {}).get("healthcheckPath") != "/v1/models":
     raise SystemExit("verify: CLIProxyAPI health check must be /v1/models")
 PY
@@ -326,6 +348,37 @@ grep -Fq 'npm run admin -- list' "$easybell_runbook" || \
 grep -Fq 'Do not backfill or synthesize Calls' "$easybell_runbook" || \
   fail 'Easybell rollout must require a newly authorized real call'
 
+inbox_runbook="$repo_root/docs/email-inbox.md"
+for required_inbox_setting in \
+  '`EMAIL_SYNC_ENABLED` | Initially literal `false`' \
+  '`THROTTLE_RPM` | Literal `30`' \
+  '`QUARANTINE_AFTER_MS` | Literal `21600000` (six hours)' \
+  '`RETAIN_ORPHANS` | Literal `false`' \
+  '`DELETE_GUARD_PCT` | Literal `20`' \
+  '`FORCE_RECONCILE` | Normally unset' \
+  '`TWENTY_API_KEY` | Dedicated least-privilege connector key'; do
+  grep -Fq "$required_inbox_setting" "$environment_doc" || \
+    fail "missing email inbox connector setting: $required_inbox_setting"
+done
+for required_inbox_contract in \
+  'npm run admin -- reset-cursor' \
+  'npm run admin -- reproject-all' \
+  'metadata-only quarantine' \
+  'Daily, perform two complete source-message ID crawls at least 10 minutes apart' \
+  'single-use nonce' \
+  'No message content or participant identity enters logs or Redis'; do
+  grep -Fq "$required_inbox_contract" "$inbox_runbook" || \
+    fail "email inbox runbook is missing: $required_inbox_contract"
+done
+grep -Fq 'FORCE_RECONCILE` is unset' "$inbox_runbook" || \
+  fail 'email inbox runbook must check force authorization after Redis loss'
+grep -Fq '"twenty-sdk": "2.31.0"' "$inbox_app_root/package.json" || \
+  fail 'email inbox app twenty-sdk pin is not the approved server-family release'
+grep -Fq '"twenty-client-sdk": "2.31.0"' "$inbox_app_root/package.json" || \
+  fail 'email inbox app client SDK pin is not the approved server-family release'
+grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
+  fail 'email inbox app manifest must define the application explicitly'
+
 (cd "$bridge_root" && npm ci --ignore-scripts)
 (cd "$bridge_root" && npm test)
 (cd "$bridge_root" && npm audit --omit=dev)
@@ -334,5 +387,22 @@ grep -Fq 'Do not backfill or synthesize Calls' "$easybell_runbook" || \
 (cd "$connector_root" && npm run typecheck)
 (cd "$connector_root" && npm run build)
 (cd "$connector_root" && npm audit --omit=dev)
+(cd "$inbox_connector_root" && npm ci --ignore-scripts)
+(cd "$inbox_connector_root" && npm test)
+(cd "$inbox_connector_root" && npm run typecheck)
+(cd "$inbox_connector_root" && npm run build)
+(cd "$inbox_connector_root" && npm audit --omit=dev)
+(cd "$inbox_app_root" && npm ci --ignore-scripts)
+(cd "$inbox_app_root" && npm run typecheck)
+# The manifest builder is the only check that the SDK actually accepts the
+# object, index, view, role and navigation definitions; a typecheck alone does
+# not exercise it. It runs entirely offline.
+(cd "$inbox_app_root" && npx --no-install twenty dev:build .)
+[[ -f "$inbox_app_root/.twenty/output/manifest.json" ]] || \
+  fail 'email inbox app manifest was not produced'
+# The metadata fallback is a first-class provisioning path, so its pinned
+# toolchain and its types are verified here too.
+(cd "$scripts_root" && npm ci --ignore-scripts)
+(cd "$scripts_root" && npm run typecheck)
 
 printf 'verify: all static checks passed\n'

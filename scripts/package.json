@@ -1,0 +1,19 @@
+{
+  "name": "rizvanolli-crm-scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "One-off operational scripts (see AGENTS.md and the relevant runbook before running any of them).",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "email-inbox-metadata": "tsx email-inbox-metadata.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.3",
+    "tsx": "4.23.12",
+    "typescript": "7.0.2"
+  }
+}
