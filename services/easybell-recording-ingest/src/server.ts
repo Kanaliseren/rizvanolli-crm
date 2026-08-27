@@ -87,7 +87,7 @@ async function route(
     await handleDeepgramCallback(request, response, url, dependencies);
     return;
   }
-  if (request.method !== "PUT" || url.pathname !== "/easybell/recordings") {
+  if ((request.method !== "PUT" && request.method !== "POST") || url.pathname !== "/easybell/recordings") {
     rejectJson(request, response, 404, { status: "not_found" });
     return;
   }

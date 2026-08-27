@@ -4,14 +4,14 @@ Research date: 2026-08-27. Scope: public first-party Easybell documentation and 
 
 ## Conclusion
 
-Easybell documents recording in its mobile Easybell/VoIP to go app rather than PBX-level recording. The app can automatically record calls, create separate participant channels, choose local retention, and upload a completed WAV to a configured URL with HTTP `PUT`. Easybell's Cloud Telefonanlage webinar explicitly directs users to the app for recording because direct Cloud Telefonanlage recording is unavailable. ([app settings](https://www.easybell.de/hilfe/telefon-konfiguration/easybell-app/voip-to-go-einstellungen/), [webinar](https://www.easybell.de/business/webinare/cloud-telefonanlage/))
+Easybell documents recording in its mobile Easybell/VoIP to go app rather than PBX-level recording. The app can automatically record calls, create separate participant channels, choose local retention, and upload a completed WAV to a configured URL. Easybell documents HTTP `PUT`, but the production iOS build observed during the controlled rollout used `POST`; the receiver therefore supports both methods through one authenticated handler. Easybell's Cloud Telefonanlage webinar explicitly directs users to the app for recording because direct Cloud Telefonanlage recording is unavailable. ([app settings](https://www.easybell.de/hilfe/telefon-konfiguration/easybell-app/voip-to-go-einstellungen/), [webinar](https://www.easybell.de/business/webinare/cloud-telefonanlage/))
 
 That supports the lean flow:
 
 ```text
 Easybell iOS app
   -> automatic multichannel recording
-  -> authenticated HTTPS PUT
+  -> authenticated HTTPS POST or PUT
   -> private temporary storage and durable job
   -> existing AMI Call correlation
   -> EU transcription and private summary
@@ -27,11 +27,11 @@ The documented upload capability belongs to the mobile app. Easybell's desktop-c
 | Automatic recording | `Alle Anrufe aufnehmen` records calls in the mobile app. | The two controlled users must place business calls through the Easybell iOS app. |
 | Separate speakers | `Multikanal` writes one WAV track per participant. | Use multichannel transcription and verify channel order; do not add diarization. |
 | Audio format | The app lists 8 kHz WAV, 16 kHz PCM16 WAV, and 48 kHz Ogg Opus. | Start with 16 kHz PCM16 WAV for broad batch-transcription support. |
-| Automated handoff | The app sends the recording in an HTTP `PUT` body to an Upload URL. | Use one opaque authenticated URL per user and validate the body rather than headers or filename. |
+| Automated handoff | Easybell documents an HTTP `PUT` body, while the production iOS build emitted `POST`. | Accept both methods only on the exact authenticated route and validate the body rather than headers or filename. |
 | Device retention | `Löschen nach` controls local automatic deletion. | Keep seven days on iOS during the controlled test. |
 | Signal/tone | The app can play a recurring signal and shows a disclaimer when it is disabled. | Signal configuration and the final legal consent script are outside version one under the settled product decision. |
 | Live call identity | Easybell exposes AMI for CRM/CTI integrations. | The existing private connector remains authoritative for endpoints, timing, direction, and Call creation. |
-| Upload metadata/retries | Public documentation specifies PUT plus recording body, but not headers, filename, retries, redirects, timeouts, or channel order. | Learn only privacy-safe behavior in the controlled tests and fail closed before making assumptions. |
+| Upload metadata/retries | Public documentation specifies PUT plus recording body, but the controlled rollout observed POST and oldest-first retry attempts after failures. Headers, filename, redirects, timeouts, and channel order remain undocumented. | Support the observed method alias without weakening authentication, and learn only privacy-safe behavior in controlled tests. |
 
 The upload documentation is on [Easybell's app settings page](https://www.easybell.de/hilfe/telefon-konfiguration/easybell-app/voip-to-go-einstellungen/). AMI configuration is documented in [Easybell's TAPI/AMI guide](https://www.easybell.de/hilfe/cloud-telefonanlage/tapi-funktionen-mit-der-cloud-telefonanlage-nutzen/). Public materials reviewed did not document a recording-list/download API or call-history webhook; manual call-list export is not a suitable real-time integration. ([call-list guide](https://www.easybell.de/hilfe/fragen/vertragsfragen/antwort/anzeige-meines-einzelverbindungsnachweises-evn-und-oder-der-anruflisten-meiner-online-telefonanlage-aendern/))
 

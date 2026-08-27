@@ -1,11 +1,12 @@
 # Easybell recording ingest
 
-The `easybell-recording-ingest` service is the only public ingress added for call recording. The Easybell iOS apps upload one completed multichannel WAV with HTTP `PUT`; the service stores it privately, correlates it to exactly one existing AMI-created Twenty Call, transcribes it through Deepgram EU, summarizes it through private CLIProxyAPI, updates that Call, and deletes the exact S3 object version. It never creates Calls, People, Companies, Tasks, or a permanent recording reference.
+The `easybell-recording-ingest` service is the only public ingress added for call recording. Easybell's public documentation says the iOS app uploads one completed multichannel WAV with HTTP `PUT`, while the production iOS build observed during the controlled rollout used `POST`. The service accepts both methods through the same authenticated handler, stores the recording privately, correlates it to exactly one existing AMI-created Twenty Call, transcribes it through Deepgram EU, summarizes it through private CLIProxyAPI, updates that Call, and deletes the exact S3 object version. It never creates Calls, People, Companies, Tasks, or a permanent recording reference.
 
 ## Fixed boundaries
 
 - One Railway replica in Amsterdam. Only this service receives a new public HTTP domain; the AMI connector, CLIProxyAPI, Redis, S3, databases, Twenty worker, email connectors, and bridge remain private.
 - The public route is `/easybell/recordings?token=…`. The token is deliberately a query value rather than a path segment because Railway edge logs record paths. Application logs discard URLs, query values, headers, identities, phone data, transcripts, and provider responses.
+- `POST` and `PUT` are method aliases only at that exact route. They share authentication, admission, WAV validation, storage, deduplication, and limits; every other method remains rejected.
 - Nand and Dren have different high-entropy rotatable upload tokens. The token chooses one sealed internal extension; neither value enters Git or logs.
 - Uploads are strict RIFF/WAVE, PCM, two-channel, 16 kHz, 16-bit audio. `blockAlign=4`, `byteRate=64000`, declared lengths, chunk boundaries, exact file size, a 240 MB byte ceiling, and a one-hour duration ceiling are enforced while streaming.
 - Redis AOF with `noeviction` durably owns the seven-day job and HMAC-based deduplication window. Admission returns success only after S3 persistence and `WAITAOF`. Five-minute owner leases, heartbeats, revision compare-and-swap transitions, and bounded retries prevent concurrent workers from advancing one job.
