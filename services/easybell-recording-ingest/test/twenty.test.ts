@@ -78,10 +78,30 @@ test("completes only the existing Call with the reviewed structured fields", asy
     nextAction: "Geen actie",
     outcome: "NO_ACTION",
     processingStatus: "COMPLETE",
-    summary: "rendered summary",
-    transcript: "labelled transcript",
+    summary: { markdown: "rendered summary" },
+    transcript: { markdown: "labelled transcript" },
   });
   assert.doesNotMatch(request.query, /createCall/);
+});
+
+test("stores the neutral transcript with Twenty's rich-text input shape", async () => {
+  let request: GraphqlRequest | undefined;
+  const client = new TwentyClient({
+    apiKey: "test-key",
+    baseUrl: "https://crm.example.invalid",
+    fetchImpl: async (_url, init) => {
+      request = JSON.parse(String(init?.body)) as GraphqlRequest;
+      return response({ updateCall: { id: uuid } });
+    },
+  });
+
+  await client.storeNeutralTranscript(uuid, "neutral transcript");
+
+  assert.ok(request);
+  assert.deepEqual(request.variables.input, {
+    processingStatus: "TRANSCRIBING",
+    transcript: { markdown: "neutral transcript" },
+  });
 });
 
 test("paginates the entire candidate window before correlation can decide", async () => {
