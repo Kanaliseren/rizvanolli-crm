@@ -32,3 +32,11 @@ test("requires distinct high-entropy upload tokens", () => {
   assert.throws(() => loadConfig({ ...environment, DREN_UPLOAD_TOKEN: environment.NAND_UPLOAD_TOKEN }), /must differ/);
   assert.throws(() => loadConfig({ ...environment, NAND_UPLOAD_TOKEN: "short" }), /Invalid configuration/);
 });
+
+test("allows distinct device tokens to share one AMI extension", () => {
+  const config = loadConfig({ ...environment, DREN_INTERNAL_EXTENSION: environment.NAND_INTERNAL_EXTENSION });
+
+  assert.equal(config.endpoints[0]?.extension, environment.NAND_INTERNAL_EXTENSION);
+  assert.equal(config.endpoints[1]?.extension, environment.NAND_INTERNAL_EXTENSION);
+  assert.notDeepEqual(config.endpoints[0]?.tokenDigest, config.endpoints[1]?.tokenDigest);
+});

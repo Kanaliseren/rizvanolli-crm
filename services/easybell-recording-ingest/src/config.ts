@@ -81,10 +81,6 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   ) {
     throw new Error("DEEPGRAM_CALLBACK_TOKEN must differ from both upload tokens");
   }
-  if (value.NAND_INTERNAL_EXTENSION === value.DREN_INTERNAL_EXTENSION) {
-    throw new Error("NAND_INTERNAL_EXTENSION and DREN_INTERNAL_EXTENSION must differ");
-  }
-
   return {
     cliproxyBaseUrl: withoutTrailingSlash(value.CLIPROXY_BASE_URL),
     dedupePepper: value.DEDUPE_PEPPER,
