@@ -105,7 +105,7 @@ Google SSO remains disabled. Gmail and Google Calendar connected accounts use th
 | `MESSAGING_GMAIL_PUBSUB_TOPIC` | Fully qualified Google Pub/Sub topic name | No | Topic passed to Gmail `users.watch`, in `projects/<project-id>/topics/<topic-id>` form |
 | `MESSAGING_GMAIL_PUBSUB_VERIFICATION_EMAIL` | Dedicated Pub/Sub push-auth service-account email | No | Required OIDC `email` claim for Gmail webhook delivery |
 
-Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.31.1 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
+Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.35.0 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
 
 Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
 
