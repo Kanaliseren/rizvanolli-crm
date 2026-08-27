@@ -93,7 +93,7 @@ export class TwentyClient {
   }
 
   async storeNeutralTranscript(id: string, transcript: string): Promise<void> {
-    await this.update(id, { processingStatus: "TRANSCRIBING", transcript });
+    await this.update(id, { processingStatus: "TRANSCRIBING", transcript: { markdown: transcript } });
   }
 
   async complete(id: string, transcript: string, summary: CallSummary, renderedSummary: string): Promise<void> {
@@ -103,8 +103,8 @@ export class TwentyClient {
       nextAction: summary.nextAction,
       outcome: summary.outcome,
       processingStatus: "COMPLETE",
-      summary: renderedSummary,
-      transcript,
+      summary: { markdown: renderedSummary },
+      transcript: { markdown: transcript },
     });
   }
 
