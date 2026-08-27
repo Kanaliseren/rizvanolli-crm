@@ -158,10 +158,10 @@ This is the sole new public ingress. Keep its upload path fixed and put the per-
 
 | Variable | Value/source | Secret | Purpose |
 | --- | --- | --- | --- |
-| `PORT` | Literal `8080` | No | Public liveness, readiness, and PUT listener |
+| `PORT` | Literal `8080` | No | Public liveness, readiness, and recording upload listener |
 | `PUBLIC_BASE_URL` | The service's final Railway HTTPS origin | No | Builds the fixed authenticated Deepgram callback URL |
-| `NAND_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Nand's independently rotatable PUT credential |
-| `DREN_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Dren's different independently rotatable PUT credential |
+| `NAND_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Nand's independently rotatable upload credential |
+| `DREN_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Dren's different independently rotatable upload credential |
 | `DEEPGRAM_CALLBACK_TOKEN` | A third, distinct value of at least 32 cryptographically random bytes, URL-safe | Yes | Authenticates asynchronous Deepgram callback delivery |
 | `DEDUPE_PEPPER` | At least 32 cryptographically random bytes | Yes | HMACs upload fingerprints so Redis contains no reusable audio hash |
 | `NAND_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Nand's token to the correlation identity |

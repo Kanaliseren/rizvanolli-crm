@@ -91,6 +91,57 @@ test("rejects a declared oversized upload before storage", async () => {
   await new Promise<void>((resolve) => ingest.server.close(() => resolve()));
 });
 
+test("accepts an authenticated Easybell iOS POST upload", async () => {
+  let uploaded = false;
+  let queuedEndpoint = "";
+  const ingest = createIngestServer({
+    config: {
+      dedupePepper: "p".repeat(48),
+      deepgramCallbackToken: "c".repeat(48),
+      endpoints: [endpoint],
+      port: 0,
+    },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      enqueue: async (id, _dedupeKey, job) => {
+        queuedEndpoint = job.endpointName;
+        return { id, status: "QUEUED" };
+      },
+      get: async () => null,
+    },
+    storage: {
+      deleteExact: async () => undefined,
+      upload: async () => {
+        uploaded = true;
+        return {
+          key: "temporary/easybell-recordings/v1/object.wav",
+          versionId: "version-1",
+          wav: {
+            byteLength: 64_044,
+            channels: 2,
+            durationSeconds: 1,
+            sampleRate: 16_000,
+            sha256: "b".repeat(64),
+          },
+        };
+      },
+    },
+  });
+  await ingest.initialize();
+  await new Promise<void>((resolve) => ingest.server.listen(0, "127.0.0.1", resolve));
+  const address = ingest.server.address();
+  assert.ok(address && typeof address === "object");
+  const response = await fetch(`http://127.0.0.1:${address.port}/easybell/recordings?token=${token}`, {
+    method: "POST",
+    body: Buffer.from("mocked by storage"),
+  });
+  assert.equal(response.status, 202);
+  assert.equal(uploaded, true);
+  assert.equal(queuedEndpoint, "nand");
+  await new Promise<void>((resolve) => ingest.server.close(() => resolve()));
+});
+
 test("readiness reflects a live Redis dependency check", async () => {
   let redisReady = true;
   let retentionReady = true;
