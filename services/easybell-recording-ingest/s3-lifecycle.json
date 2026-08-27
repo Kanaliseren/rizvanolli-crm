@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "easybell-recording-absolute-expiry-backstop",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "temporary/easybell-recordings/v1/"
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      },
+      "Expiration": {
+        "Days": 6
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 1
+      }
+    },
+    {
+      "ID": "easybell-recording-expired-delete-markers",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "temporary/easybell-recordings/v1/"
+      },
+      "Expiration": {
+        "ExpiredObjectDeleteMarker": true
+      }
+    }
+  ]
+}

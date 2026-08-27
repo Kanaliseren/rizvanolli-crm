@@ -75,6 +75,7 @@ test("creates a Call linked to the one exact Person and its Company", async () =
   assert.equal(input.matchStatus, "MATCHED");
   assert.equal(input.personId, "person-1");
   assert.equal(input.companyId, "company-1");
+  assert.equal("summary" in input, false);
   assert.equal(requests.some(({ query }) => query.includes("FindCompaniesForCallMatching")), false);
 });
 

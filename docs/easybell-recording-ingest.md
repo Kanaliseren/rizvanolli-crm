@@ -1,0 +1,68 @@
+# Easybell recording ingest
+
+The `easybell-recording-ingest` service is the only public ingress added for call recording. The Easybell iOS apps upload one completed multichannel WAV with HTTP `PUT`; the service stores it privately, correlates it to exactly one existing AMI-created Twenty Call, transcribes it through Deepgram EU, summarizes it through private CLIProxyAPI, updates that Call, and deletes the exact S3 object version. It never creates Calls, People, Companies, Tasks, or a permanent recording reference.
+
+## Fixed boundaries
+
+- One Railway replica in Amsterdam. Only this service receives a new public HTTP domain; the AMI connector, CLIProxyAPI, Redis, S3, databases, Twenty worker, email connectors, and bridge remain private.
+- The public route is `/easybell/recordings?token=…`. The token is deliberately a query value rather than a path segment because Railway edge logs record paths. Application logs discard URLs, query values, headers, identities, phone data, transcripts, and provider responses.
+- Nand and Dren have different high-entropy rotatable upload tokens. The token chooses one sealed internal extension; neither value enters Git or logs.
+- Uploads are strict RIFF/WAVE, PCM, two-channel, 16 kHz, 16-bit audio. `blockAlign=4`, `byteRate=64000`, declared lengths, chunk boundaries, exact file size, a 240 MB byte ceiling, and a one-hour duration ceiling are enforced while streaming.
+- Redis AOF with `noeviction` durably owns the seven-day job and HMAC-based deduplication window. Admission returns success only after S3 persistence and `WAITAOF`. Five-minute owner leases, heartbeats, revision compare-and-swap transitions, and bounded retries prevent concurrent workers from advancing one job.
+- The dedicated S3 credential is limited to the fixed `temporary/easybell-recordings/v1/` prefix. The lifecycle makes current versions noncurrent at day six and removes noncurrent versions one day later. The service deletes exact versions at 6.5 days on a six-hour sweep; a sweep failure immediately fails readiness and stops new admission. Successful processing deletes the captured `VersionId`, not merely the current object key.
+- Deepgram calls only `https://api.eu.deepgram.com/v1/listen` with Nova-3, `language=multi`, `multichannel=true`, and `smart_format=true`. It delivers the validated two-channel result to an asynchronous callback authenticated by a per-job HMAC signature; the reusable signing secret never enters the callback URL. Every result must carry a provider UUID. An unconfirmed submission waits 30 minutes for that callback before a bounded replay, avoiding immediate duplicate paid work after a lost response. No diarization, summarization, or intelligence add-on is enabled.
+- CLIProxyAPI is reached only at `http://cliproxy.railway.internal:8317/v1` with `gpt-5.6-sol-medium`. No OAuth material or proxy API key is copied into this service. Before the one model request, Redis durably checkpoints `SUMMARY_IN_FLIGHT`. If the process or response is lost, automatic recovery marks the job Failed instead of repeating potentially paid work; an operator may explicitly authorize a retry. The request key header is advisory and is not the idempotency boundary. Structured Dutch output is rejected unless it passes the committed Zod schema.
+- The runtime Twenty key can read Calls and the Person/Company relations needed for verification and update Calls. It cannot create Calls; create/edit People or Companies; create Tasks; delete records; or access metadata/settings.
+
+## Correlation and channel mapping
+
+The AMI connector remains the sole Call creator and phone matcher. Its exact policy remains authoritative: one Person match links that Person and their Company; zero Person matches plus one Company match links only the Company; ambiguous or unknown numbers remain unlinked. Recording ingest never repeats or changes those master-data decisions.
+
+Correlation considers only answered Calls for the upload token's exact extension, a narrow end/upload window, recording duration versus `answeredAt` to `endedAt`, AMI duration, provider identifiers, and `MATCHED` relation state. Exactly one candidate is required. Zero or multiple candidates retry and eventually fail for review; the service never creates a fallback Call or guesses between candidates.
+
+Easybell documents separate tracks but not their order. Until the first controlled call proves the employee channel, the job stores a neutral `Kanaal 1` / `Kanaal 2` transcript on the uniquely correlated Call and waits in `AWAITING_CHANNEL_MAPPING`; it does not summarize or delete audio. After the operator sets `EMPLOYEE_CHANNEL_INDEX=0` or `1`, processing resumes from the stored channel words without buying a second transcription. The final transcript uses `Medewerker` and `Klant` labels with timestamps.
+
+## Twenty Call fields
+
+Provision these fields through the reviewed Twenty metadata path before deployment:
+
+| Name | Type | Values |
+| --- | --- | --- |
+| `transcript` / Transcript | Rich text | Timestamped spoken Dutch/English |
+| `summary` / Summary | Rich text | Dutch structured headings |
+| `nextAction` / Next Action | Text | Dutch action |
+| `followUpAt` / Follow Up At | Date/time | Explicit model date or null |
+| `outcome` / Outcome | Select | Follow-up needed, Appointment made, Information provided, Not interested, No action |
+| `language` / Language | Select | Dutch, English, Mixed |
+| `processingStatus` / Processing Status | Select | Uploaded, Transcribing, Summarizing, Complete, Failed |
+
+The old deactivated text Summary must be preserved as inactive `Legacy Summary` metadata under a non-conflicting name before the rich-text Summary is created. Production inventory found a historical legacy Outcome value that cannot be mapped without guessing, so the old select must likewise remain inactive as `Legacy Outcome`; create a new Outcome field with exactly the five settled options. The AMI connector does not write Summary or Outcome.
+
+## Rollout and controlled tests
+
+1. Merge the independently reviewed pull request and deploy only that `main` result.
+2. Read back the production Railway project, environment, service root/config, Amsterdam replica, private dependencies, variables-by-name, and networking immediately before every mutation. Never list secret values.
+3. Provision and read back Twenty fields and the dedicated role/key. Seal the key in Railway without displaying it again.
+4. Provision the prefix-scoped S3 principal and committed six-day-plus-one-day lifecycle. Read the applied rule back, verify a synthetic object is private, and verify an exact version delete removes the version.
+5. Create the Railway service with `/services/easybell-recording-ingest` as root and `/services/easybell-recording-ingest/railway.json` as config. Add exactly one public domain and verify every previously private service remains private.
+6. Seal all variables from `docs/environment.md`. Wait for deployment terminal `SUCCESS`; verify public `/healthz` and `/readyz`.
+7. Send a synthetic invalid upload and confirm Railway HTTP logs contain only the fixed path, never the query token. Application logs must contain only opaque job/operational fields.
+8. Give each Upload URL directly to the user, never through logs, Git, issues, pull-request text, or screenshots. Pause for Easybell iOS configuration: record all calls; multichannel; 16 kHz PCM16 WAV; seven-day local retention; completed-recording Upload URL.
+9. Run Nand → Dren first. Observe only method, fixed path, response status, byte count/duration, opaque job ID, state, and latency. Determine the employee channel by inspecting the neutral transcript without reproducing it. Set `EMPLOYEE_CHANNEL_INDEX`, redeploy, and let the job finish.
+10. Run Dren → Nand. For each test verify exactly one existing Call, employee extension, external Person/Company, two labelled speakers, Dutch structured summary, all structured fields, `Complete`, no duplicate Call, exact temporary audio deletion, and privacy-safe logs.
+11. Report transcription wall latency, Deepgram audio duration times two billed channels, approximate cost at `$0.696` per actual call-hour, and only privacy-safe Easybell upload behavior learned.
+
+Final failure after a unique Call is known sets Processing Status to Failed and retains audio/job for bounded retry with absolute seven-day expiry. Ambiguous correlation cannot safely identify a Call to mark Failed, so only the opaque job fails. No approved operational notification path exists without broadening another service's credentials; failures are monitored through Railway until a separately reviewed notification route is approved.
+
+Operators can inspect and resume retained failures without reading content:
+
+```bash
+npm run admin -- list
+npm run admin -- retry <opaque-job-id>
+```
+
+The list output contains only the opaque job ID, stage, attempt count, timestamp, and operational category. A retry resumes the checkpointed stage and cannot extend the original seven-day expiry. Retrying `cliproxy_result_unconfirmed` is an explicit authorization to make one new model request because the prior result could not be recovered.
+
+## Rollback
+
+Remove the public domain or revoke both upload tokens to stop new ingress. Let already admitted jobs finish, or revoke the Deepgram/Twenty credentials to stop downstream processing while seven-day S3/Redis expiry remains in force. Do not make the AMI connector or CLIProxyAPI public, delete completed Calls, or remove Person/Company relations as part of rollback.

@@ -240,7 +240,6 @@ function toCallInput(call: MatchedCall): Record<string, unknown> {
     providerCallKey: call.providerCallKey,
     startedAt: call.startedAt,
     status: call.status,
-    summary: call.summary,
   };
 }
 
