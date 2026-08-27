@@ -1,7 +1,7 @@
 /**
  * Mandatory default application role (plan §5, §8).
  *
- * v2.31.1 manifest builds reject an application without a default role, and
+ * v2.35.0 manifest builds reject an application without a default role, and
  * installing the app turns this manifest role into a REAL workspace role. The
  * official `create-twenty-app` template ships
  *   canReadAllObjectRecords / canUpdateAllObjectRecords /

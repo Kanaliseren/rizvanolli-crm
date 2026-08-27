@@ -10,7 +10,7 @@
  * keeps the experimental Remote-DOM sandbox entirely out of the picture.
  *
  * Location note: plan §5 lists this file at the app root
- * (`apps/twenty-email-inbox/application.config.ts`), but twenty-sdk@2.31.0 only
+ * (`apps/twenty-email-inbox/application.config.ts`), but twenty-sdk@2.35.0 only
  * discovers the application config at one of
  *   src/application.config.ts | src/application-config.ts | src/applicationConfig.ts
  * (see `resolveApplicationConfigPath` in the SDK CLI). It therefore lives under

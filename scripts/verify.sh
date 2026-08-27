@@ -428,9 +428,9 @@ for required_inbox_contract in \
 done
 grep -Fq 'FORCE_RECONCILE` is unset' "$inbox_runbook" || \
   fail 'email inbox runbook must check force authorization after Redis loss'
-grep -Fq '"twenty-sdk": "2.31.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-sdk": "2.35.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app twenty-sdk pin is not the approved server-family release'
-grep -Fq '"twenty-client-sdk": "2.31.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-client-sdk": "2.35.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app client SDK pin is not the approved server-family release'
 grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
   fail 'email inbox app manifest must define the application explicitly'
