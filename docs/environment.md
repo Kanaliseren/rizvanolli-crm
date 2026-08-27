@@ -164,8 +164,8 @@ This is the sole new public ingress. Keep its upload path fixed and put the per-
 | `DREN_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Dren's different independently rotatable upload credential |
 | `DEEPGRAM_CALLBACK_TOKEN` | A third, distinct value of at least 32 cryptographically random bytes, URL-safe | Yes | Authenticates asynchronous Deepgram callback delivery |
 | `DEDUPE_PEPPER` | At least 32 cryptographically random bytes | Yes | HMACs upload fingerprints so Redis contains no reusable audio hash |
-| `NAND_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Nand's token to the correlation identity |
-| `DREN_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Dren's token to the correlation identity |
+| `NAND_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Nand's token to the correlation identity; may equal Dren's for a shared Easybell phone user |
+| `DREN_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Dren's token to the correlation identity; may equal Nand's for a shared Easybell phone user |
 | `EMPLOYEE_CHANNEL_INDEX` | Initially unset; then literal `0` or `1` after the first controlled call | No | Enables employee/customer labels only after observed proof |
 | `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Namespaced AOF job, checkpoint, retry, and dedupe state |
 | `RECORDING_S3_REGION` | Existing EU S3 region | No | Temporary-audio signing region |
