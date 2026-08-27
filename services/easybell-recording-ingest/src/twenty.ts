@@ -69,12 +69,8 @@ export class TwentyClient {
           and: [
             { internalExtension: { eq: input.extension } },
             { status: { eq: "ANSWERED" } },
-            {
-              endedAt: {
-                gte: new Date(uploadedAt - 2 * 60 * 60_000).toISOString(),
-                lte: new Date(uploadedAt + 60_000).toISOString(),
-              },
-            },
+            { endedAt: { gte: new Date(uploadedAt - 2 * 60 * 60_000).toISOString() } },
+            { endedAt: { lte: new Date(uploadedAt + 60_000).toISOString() } },
           ],
         },
         lastCursor,

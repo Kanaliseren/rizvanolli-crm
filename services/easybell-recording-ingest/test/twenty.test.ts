@@ -39,6 +39,11 @@ test("queries conservative existing-Call metadata and never exposes a create ope
   assert.ok(request);
   assert.match(request.query, /FindRecordingCallCandidates/);
   assert.doesNotMatch(request.query, /createCall|people\s*\(|companies\s*\(/);
+  const filter = request.variables.filter as { and: Array<Record<string, Record<string, unknown>>> };
+  const endedAtOperators = filter.and
+    .filter((condition) => condition.endedAt)
+    .map((condition) => Object.keys(condition.endedAt ?? {}));
+  assert.deepEqual(endedAtOperators, [["gte"], ["lte"]]);
 });
 
 test("completes only the existing Call with the reviewed structured fields", async () => {
