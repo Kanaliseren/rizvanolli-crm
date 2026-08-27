@@ -9,7 +9,8 @@ const valid = {
   bezwarenOfRisicos: [],
   followUpAt: null,
   language: "MIXED",
-  nextAction: "Terugbellen",
+  nextAction: "De klant terugbellen",
+  nextActionOwner: "MEDEWERKER",
   outcome: "FOLLOW_UP_NEEDED",
   samenvatting: "Een kort gesprek.",
   volgendeStap: "Terugbellen na intern overleg.",
@@ -26,6 +27,14 @@ test("rejects unknown structured fields and invalid enum values", () => {
   assert.equal(callSummarySchema.safeParse({ ...valid, secret: "no" }).success, false);
   assert.equal(callSummarySchema.safeParse({ ...valid, outcome: "DEMO_BOOKED" }).success, false);
   assert.equal(callSummarySchema.safeParse({ ...valid, samenvatting: "x".repeat(8_001) }).success, false);
+});
+
+test("requires explicit next-action ownership", () => {
+  const parsed = callSummarySchema.parse(valid);
+  assert.equal(parsed.nextActionOwner, "MEDEWERKER");
+
+  const { nextActionOwner: _owner, ...ownerless } = valid;
+  assert.equal(callSummarySchema.safeParse(ownerless).success, false);
 });
 
 test("bounds CLIProxy output and sends a stable advisory request key", async () => {

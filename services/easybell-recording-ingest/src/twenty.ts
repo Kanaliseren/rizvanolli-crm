@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CallCandidate } from "./correlation.js";
-import type { CallSummary } from "./summary.js";
+import { renderNextAction, type CallSummary } from "./summary.js";
 import { ProviderError } from "./retry.js";
 
 const FIND_CALLS = `
@@ -100,7 +100,7 @@ export class TwentyClient {
     await this.update(id, {
       followUpAt: summary.followUpAt,
       language: summary.language,
-      nextAction: summary.nextAction,
+      nextAction: renderNextAction(summary),
       outcome: summary.outcome,
       processingStatus: "COMPLETE",
       summary: { markdown: renderedSummary },
