@@ -6,7 +6,7 @@
  * in §6 can never silently duplicate history.
  *
  * Declared with `defineIndex({ isUnique: true })` — the current SDK primitive.
- * `defineField({ isUnique: true })` is deprecated for this purpose (the 2.31.0
+ * `defineField({ isUnique: true })` is deprecated for this purpose (the 2.35.0
  * typings still expose it on regular fields, but it is not the index primitive
  * §4 requires) and is deliberately not used on the field.
  *

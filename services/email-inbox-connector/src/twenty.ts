@@ -174,7 +174,7 @@ export interface BatchWriteResult {
 }
 
 /**
- * A sliding-window request budget. Twenty v2.31.1 enforces a workspace-wide
+ * A sliding-window request budget. Twenty v2.35.0 enforces a workspace-wide
  * limit of 100 requests/minute shared across every API key, so the connector
  * self-limits to THROTTLE_RPM and simply waits rather than burning the shared
  * bucket and failing other clients.
@@ -494,8 +494,9 @@ export class TwentyClient {
  * The signature is inspected here and immediately discarded: neither the
  * message nor the response body ever leaves this function.
  *
- * Twenty v2.31.1 reports a unique violation as `message: "A duplicate entry
- * was detected"` under `code: BAD_USER_INPUT`, with the "already exists"
+ * A live v2.31.1 staging run reported a unique violation as
+ * `message: "A duplicate entry was detected"` under `code: BAD_USER_INPUT`,
+ * with the "already exists"
  * phrasing only in `extensions.userFriendlyMessage` — the PostgreSQL driver
  * wording never reaches the GraphQL surface. All three shapes are matched so
  * the violation classifies as message-scoped, not as a permanent fault.

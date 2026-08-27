@@ -5,8 +5,8 @@
  * -------
  * This is the fallback provisioning path described in the implementation plan
  * §5 ("Fallback path: manual metadata"). The primary path is the twenty-sdk app
- * in `apps/twenty-email-inbox/`. If installing that app fails on self-hosted
- * Twenty v2.31.1, this script produces the SAME end state directly through
+ * in `apps/twenty-email-inbox/`. If installing that app fails on the
+ * production-pinned Twenty release, this script produces the SAME end state through
  * Twenty's metadata GraphQL API:
  *
  *   - the `inboxEmail` / `inboxEmails` custom object, labelled "Email"/"Emails";

@@ -56,7 +56,7 @@ export default defineObject({
   // Access control for members is enforced by the §8 per-role object
   // overrides. isUICreatable is off because replicas are connector-owned.
   // isUIEditable must stay TRUE even though nothing should be hand-edited:
-  // in v2.31.1, RecordTableCellDisplayMode.handleClick stopPropagation()s and
+  // in v2.35.0, RecordTableCellDisplayMode.handleClick stopPropagation()s and
   // then no-ops when the cell is read-only, so a UI-read-only object's table
   // rows cannot be opened by tap at all on touch devices (the hover expand
   // button never mounts there). With editing enabled, a first-column tap runs
