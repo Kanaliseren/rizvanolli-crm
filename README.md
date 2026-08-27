@@ -9,7 +9,7 @@ This deployment deliberately lives outside the Vlair application repository. It 
 - Twenty `v2.31.1`, pinned by immutable multi-architecture image digest, with a fail-closed runtime overlay that applies the connected Gmail account's Workspace signature
 - Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
 - Amsterdam region (`europe-west4-drams3a`)
-- Public Twenty server; private worker, email bridge, PostgreSQL, and Redis
+- Public Twenty server and Easybell recording ingress; private worker, connectors, email bridge, CLIProxyAPI, PostgreSQL, Redis, and S3
 - One workspace; `IS_MULTIWORKSPACE_ENABLED=false`
 - Private AWS S3 bucket in an EU region for durable file storage (`STORAGE_TYPE=S_3`)
 
@@ -21,6 +21,7 @@ Railway Buckets are **not compatible** with Twenty v2.31.1. The tagged [`file-st
 - [`services/worker`](services/worker): background worker with migrations and cron registration disabled
 - [`services/email-bridge`](services/email-bridge): private authenticated SMTP ingress and durable Resend HTTPS delivery
 - [`services/easybell-call-connector`](services/easybell-call-connector): outbound-only AMI connector with guarded call correlation and durable Twenty delivery
+- [`services/easybell-recording-ingest`](services/easybell-recording-ingest): authenticated Easybell WAV ingress, EU transcription, private summarization, and update-only Call enrichment
 - [`services/email-inbox-connector`](services/email-inbox-connector): private one-way projection of Twenty messages into the workspace Email inbox
 - [`services/cliproxy`](services/cliproxy): private Codex OAuth proxy for the reviewed Twenty AI model
 - [`apps/twenty-email-inbox`](apps/twenty-email-inbox): Twenty app metadata for the Email object, Inbox view, and sidebar entry
@@ -33,6 +34,8 @@ Railway Buckets are **not compatible** with Twenty v2.31.1. The tagged [`file-st
 - [`docs/google-connection.md`](docs/google-connection.md): Gmail and Google Calendar OAuth rollout, verification, and rollback runbook
 - [`docs/ai-provider.md`](docs/ai-provider.md): private GPT-5.6 Sol provider rollout, rotation, and rollback runbook
 - [`docs/easybell-call-connector.md`](docs/easybell-call-connector.md): Easybell AMI rollout, probe, and rollback runbook
+- [`docs/easybell-recording-ingest.md`](docs/easybell-recording-ingest.md): Easybell iOS recording rollout, retention, correlation, and live-test runbook
+- [`docs/easybell-recording-research.md`](docs/easybell-recording-research.md): first-party Easybell capability research
 - [`docs/email-inbox.md`](docs/email-inbox.md): workspace Email inbox rollout, access, reconciliation, and rollback runbook
 
 Run the repository checks with:

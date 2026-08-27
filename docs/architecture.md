@@ -19,12 +19,17 @@ Internet -> Twenty server -> PostgreSQL (system of record)
 
              Easybell AMI <- guarded call connector (fixed outbound IPs)
 
+             Easybell iOS -> public recording ingest -> private temporary EU S3
+                                                    |-> Deepgram EU
+                                                    |-> private CLIProxyAPI
+                                                    +-> existing Twenty Call
+
              Twenty internal messaging objects -> private email-inbox connector -> Email replica / sidebar Inbox
                                                         |
                                                         +--> Redis (cursor/quarantine/sweep metadata only)
 ```
 
-Only the server receives a public Railway domain. PostgreSQL, Redis, the worker, the email bridge, the Easybell call connector, the email-inbox connector, and CLIProxyAPI must not receive public TCP or HTTP endpoints.
+Only the Twenty server and the narrowly authenticated Easybell recording-ingest service receive public Railway domains. PostgreSQL, Redis, S3, the worker, the email bridge, the Easybell call connector, the email-inbox connector, and CLIProxyAPI must not receive public TCP or HTTP endpoints.
 
 | Component | Responsibility | Persistence | Public |
 | --- | --- | --- | --- |
@@ -32,6 +37,7 @@ Only the server receives a public Railway domain. PostgreSQL, Redis, the worker,
 | worker | Asynchronous jobs | Stateless | No |
 | email bridge | Authenticated private SMTP ingress, durable spool ownership, Resend HTTPS delivery and retry | Redis AOF until sent or expired | No |
 | Easybell call connector | Guarded outbound AMI stream, logical-call correlation, and idempotent Twenty Call synchronization | In-memory active-call correlation; Redis AOF finalized-call outbox until synchronized or expired | No |
+| Easybell recording ingest | Authenticated completed-WAV upload, conservative existing-Call correlation, Deepgram EU transcription, and private GPT summary | Private versioned S3 audio plus Redis AOF job for at most seven days; Call text in Twenty | Yes |
 | Email inbox connector | One-way projection of Twenty messages into the custom Email object and read-only workspace Inbox | PostgreSQL Email replicas; Redis AOF cursor, quarantine, refresh, and sweep metadata only | No |
 | CLIProxyAPI | Private OpenAI-compatible gateway using the approved Codex OAuth account | OAuth refresh state on a dedicated Railway volume | No |
 | PostgreSQL | Canonical Twenty records and configuration | Railway volume | No |
@@ -70,5 +76,7 @@ This repository owns CRM hosting, configuration runbooks, and future integration
 The private email bridge approved in issue #16 delivers Twenty system email through Resend's HTTPS API because Railway Hobby blocks outbound SMTP. Twenty remains the source of truth for send intent, the bridge owns temporary delivery state, and Resend owns provider delivery status after API acceptance. See `docs/email-delivery.md`. This path does not provide Twenty's native mailbox reply sync or sequence analytics; those capabilities require separate validation and a supported connected mailbox provider.
 
 The Easybell connector approved in issue #28 uses one privacy-preserving outbound AMI stream. Railway supplies three static Amsterdam outbound IPv4 addresses for Easybell's allowlist. TLS is the default; plaintext requires the explicit `AMI_ALLOW_PLAINTEXT=I_UNDERSTAND` acknowledgement and is never selected automatically. The connector has no inbound public endpoint. CRM synchronization has an independent default-off gate and requires exact provider-field and internal-number configuration. Active raw frames are correlated only in memory; only normalized finalized calls enter the private Redis AOF outbox. Twenty remains canonical after synchronization. The Call `status` field is the sole classification field; the connector never writes the legacy `outcome` field. Without a supported Easybell CDR/history API, calls during connector downtime cannot be guaranteed to reconcile later. See `docs/easybell-call-connector.md`.
+
+The Easybell recording ingress accepts only token-authenticated completed WAV uploads on one fixed public path. It persists audio to a dedicated private EU S3 prefix before admitting an AOF-backed job, then correlates conservatively to one AMI-created Call, submits the exact S3 version to Deepgram's EU prerecorded endpoint, accepts the two-channel result with a job-scoped HMAC callback signature, and uses the private keyless CLIProxyAPI for a Zod-validated Dutch summary. Redis owner leases and revision compare-and-swap transitions serialize processing and make callback races safe. A durable in-flight checkpoint prevents automatic model replay after an ambiguous response. The AMI connector remains the only Call creator and master-data matcher. Successful processing deletes the exact S3 version; a 6.5-day exact-version sweep plus a six-day/one-day lifecycle backstop keeps failed audio within the seven-day ceiling and fails readiness if sweeping breaks. Transcript and summary text remain on the existing Twenty Call, while audio never enters Twenty. See `docs/easybell-recording-ingest.md`.
 
 The email-inbox connector approved in issue #41, the approved email-inbox integration issue, reads Twenty's internal messaging objects as the source of truth and maintains the custom `Email` object as a one-way, rebuildable replica. Redis is non-canonical and stores cursor, retry, quarantine, refresh, and sweep metadata only; it never stores message content. A unique `sourceMessageId` index and exact-match 0/1/2 lookup protocol make writes idempotent. Bounded retries move poison messages into metadata-only quarantine, while nightly and weekly refresh, two clean full crawls, completeness-triggered full rescans, and guarded permanent destroy reconcile source changes without treating read errors as deletion. Full subjects and bodies are visible workspace-wide through the Inbox after owner announcement and per-channel `Everything` visibility; non-admin members receive read-only Email access, while the dedicated connector role and sealed key receive only the source reads and Email writes required for projection. Source, API, permission, or schema errors degrade `/readyz`, stop synchronization, and disable deletion reconciliation. See `docs/email-inbox.md`.

@@ -9,6 +9,8 @@ bridge_root="$repo_root/services/email-bridge"
 bridge_dockerfile="$bridge_root/Dockerfile"
 connector_root="$repo_root/services/easybell-call-connector"
 connector_dockerfile="$connector_root/Dockerfile"
+recording_ingest_root="$repo_root/services/easybell-recording-ingest"
+recording_ingest_dockerfile="$recording_ingest_root/Dockerfile"
 inbox_connector_root="$repo_root/services/email-inbox-connector"
 inbox_connector_dockerfile="$inbox_connector_root/Dockerfile"
 inbox_app_root="$repo_root/apps/twenty-email-inbox"
@@ -26,12 +28,14 @@ for required_file in \
   "$worker_dockerfile" \
   "$bridge_dockerfile" \
   "$connector_dockerfile" \
+  "$recording_ingest_dockerfile" \
   "$inbox_connector_dockerfile" \
   "$cliproxy_dockerfile" \
   "$repo_root/services/server/railway.json" \
   "$repo_root/services/worker/railway.json" \
   "$bridge_root/railway.json" \
   "$connector_root/railway.json" \
+  "$recording_ingest_root/railway.json" \
   "$inbox_connector_root/railway.json" \
   "$cliproxy_root/railway.json" \
   "$cliproxy_root/config.yaml" \
@@ -41,6 +45,9 @@ for required_file in \
   "$repo_root/.github/workflows/verify-twenty-image.yml" \
   "$bridge_root/package-lock.json" \
   "$connector_root/package-lock.json" \
+  "$recording_ingest_root/package-lock.json" \
+  "$recording_ingest_root/s3-lifecycle.json" \
+  "$recording_ingest_root/twenty-metadata-manifest.json" \
   "$inbox_connector_root/package-lock.json" \
   "$inbox_app_root/package.json" \
   "$inbox_app_root/package-lock.json" \
@@ -49,11 +56,13 @@ for required_file in \
   "$scripts_root/package.json" \
   "$scripts_root/package-lock.json" \
   "$scripts_root/email-inbox-metadata.ts" \
-  "$repo_root/docs/email-inbox.md"; do
+  "$repo_root/docs/email-inbox.md" \
+  "$repo_root/docs/easybell-recording-ingest.md" \
+  "$repo_root/docs/easybell-recording-research.md"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
 
-for service_name in server worker email-bridge easybell-call-connector email-inbox-connector cliproxy; do
+for service_name in server worker email-bridge easybell-call-connector easybell-recording-ingest email-inbox-connector cliproxy; do
   grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \
     "$repo_root/services/$service_name/railway.json" || \
     fail "$service_name must deploy only for changes in its service directory"
@@ -99,6 +108,10 @@ grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email brid
 connector_images="$(awk '$1 == "FROM" { print $2 }' "$connector_dockerfile" | sort -u)"
 [[ "$connector_images" == "$expected_node_image" ]] || fail 'Easybell connector image is not the approved pinned release'
 grep -Fq 'CMD ["node", "dist/index.js"]' "$connector_dockerfile" || fail 'Easybell connector command is not explicit'
+
+recording_ingest_images="$(awk '$1 == "FROM" { print $2 }' "$recording_ingest_dockerfile" | sort -u)"
+[[ "$recording_ingest_images" == "$expected_node_image" ]] || fail 'Easybell recording ingest image is not the approved pinned release'
+grep -Fq 'CMD ["node", "dist/index.js"]' "$recording_ingest_dockerfile" || fail 'Easybell recording ingest command is not explicit'
 
 inbox_connector_images="$(awk '$1 == "FROM" { print $2 }' "$inbox_connector_dockerfile" | sort -u)"
 [[ "$inbox_connector_images" == "$expected_node_image" ]] || fail 'email inbox connector image is not the approved pinned release'
@@ -183,10 +196,12 @@ server = json.loads((root / "services/server/railway.json").read_text())
 worker = json.loads((root / "services/worker/railway.json").read_text())
 bridge = json.loads((root / "services/email-bridge/railway.json").read_text())
 connector = json.loads((root / "services/easybell-call-connector/railway.json").read_text())
+recording_ingest = json.loads((root / "services/easybell-recording-ingest/railway.json").read_text())
+recording_lifecycle = json.loads((root / "services/easybell-recording-ingest/s3-lifecycle.json").read_text())
 inbox_connector = json.loads((root / "services/email-inbox-connector/railway.json").read_text())
 cliproxy = json.loads((root / "services/cliproxy/railway.json").read_text())
 
-for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("easybell-call-connector", connector), ("email-inbox-connector", inbox_connector), ("cliproxy", cliproxy)):
+for name, config in (("server", server), ("worker", worker), ("email-bridge", bridge), ("easybell-call-connector", connector), ("easybell-recording-ingest", recording_ingest), ("email-inbox-connector", inbox_connector), ("cliproxy", cliproxy)):
     if config.get("build", {}).get("builder") != "DOCKERFILE":
         raise SystemExit(f"verify: {name} must use the Dockerfile builder")
     if config.get("build", {}).get("dockerfilePath") != "Dockerfile":
@@ -209,10 +224,22 @@ if bridge.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email bridge health check must be /healthz")
 if connector.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: Easybell connector health check must be /healthz")
+if recording_ingest.get("deploy", {}).get("healthcheckPath") != "/healthz":
+    raise SystemExit("verify: Easybell recording ingest health check must be /healthz")
 if inbox_connector.get("deploy", {}).get("healthcheckPath") != "/healthz":
     raise SystemExit("verify: email inbox connector health check must be /healthz")
 if cliproxy.get("deploy", {}).get("healthcheckPath") != "/v1/models":
     raise SystemExit("verify: CLIProxyAPI health check must be /v1/models")
+
+retention_rule = next((rule for rule in recording_lifecycle.get("Rules", []) if rule.get("ID") == "easybell-recording-absolute-expiry-backstop"), None)
+if not retention_rule or retention_rule.get("Status") != "Enabled":
+    raise SystemExit("verify: Easybell recording retention lifecycle is missing")
+if retention_rule.get("Filter", {}).get("Prefix") != "temporary/easybell-recordings/v1/":
+    raise SystemExit("verify: Easybell recording lifecycle prefix is not exact")
+if retention_rule.get("Expiration", {}).get("Days") != 6:
+    raise SystemExit("verify: Easybell current recording versions must expire after six days")
+if retention_rule.get("NoncurrentVersionExpiration", {}).get("NoncurrentDays") != 1:
+    raise SystemExit("verify: Easybell noncurrent recording versions must expire after one day")
 PY
 
 for required_bridge_setting in \
@@ -348,6 +375,35 @@ grep -Fq 'npm run admin -- list' "$easybell_runbook" || \
 grep -Fq 'Do not backfill or synthesize Calls' "$easybell_runbook" || \
   fail 'Easybell rollout must require a newly authorized real call'
 
+recording_runbook="$repo_root/docs/easybell-recording-ingest.md"
+for required_recording_setting in \
+  '`NAND_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe' \
+  '`DREN_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe' \
+  '`DEEPGRAM_CALLBACK_TOKEN` | A third, distinct value of at least 32 cryptographically random bytes, URL-safe' \
+  '`DEDUPE_PEPPER` | At least 32 cryptographically random bytes' \
+  '`EMPLOYEE_CHANNEL_INDEX` | Initially unset; then literal `0` or `1` after the first controlled call' \
+  '`RECORDING_S3_PREFIX` | Literal `temporary/easybell-recordings/v1/`' \
+  '`PUBLIC_BASE_URL` | The service' \
+  '`DEEPGRAM_API_KEY` | Dedicated Deepgram project key' \
+  '`TWENTY_API_KEY` | Dedicated least-privilege recording key'; do
+  grep -Fq "$required_recording_setting" "$environment_doc" || \
+    fail "missing Easybell recording setting: $required_recording_setting"
+done
+for required_recording_contract in \
+  '/easybell/recordings?token=…' \
+  'https://api.eu.deepgram.com/v1/listen' \
+  'http://cliproxy.railway.internal:8317/v1' \
+  'gpt-5.6-sol-medium' \
+  'AWAITING_CHANNEL_MAPPING' \
+  'per-job HMAC signature' \
+  'SUMMARY_IN_FLIGHT' \
+  'npm run admin -- retry' \
+  'deletes the captured `VersionId`' \
+  'never creates Calls'; do
+  grep -Fq "$required_recording_contract" "$recording_runbook" || \
+    fail "Easybell recording runbook is missing: $required_recording_contract"
+done
+
 inbox_runbook="$repo_root/docs/email-inbox.md"
 for required_inbox_setting in \
   '`EMAIL_SYNC_ENABLED` | Initially literal `false`' \
@@ -387,6 +443,11 @@ grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
 (cd "$connector_root" && npm run typecheck)
 (cd "$connector_root" && npm run build)
 (cd "$connector_root" && npm audit --omit=dev)
+(cd "$recording_ingest_root" && npm ci --ignore-scripts)
+(cd "$recording_ingest_root" && npm test)
+(cd "$recording_ingest_root" && npm run typecheck)
+(cd "$recording_ingest_root" && npm run build)
+(cd "$recording_ingest_root" && npm audit --omit=dev)
 (cd "$inbox_connector_root" && npm ci --ignore-scripts)
 (cd "$inbox_connector_root" && npm test)
 (cd "$inbox_connector_root" && npm run typecheck)

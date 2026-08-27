@@ -1,0 +1,111 @@
+{
+  "object": {
+    "id": "1364304b-56de-493e-9566-5ada96419151",
+    "name": "call"
+  },
+  "preserveLegacyFields": [
+    {
+      "id": "721f3566-4cc7-4684-980b-eec00160d821",
+      "expectedName": "summary",
+      "expectedType": "TEXT",
+      "name": "legacySummary",
+      "label": "Legacy Summary",
+      "isActive": false
+    },
+    {
+      "id": "af101b83-3be7-4d6f-b350-aae81b881d20",
+      "expectedName": "outcome",
+      "expectedType": "SELECT",
+      "name": "legacyOutcome",
+      "label": "Legacy Outcome",
+      "isActive": false
+    }
+  ],
+  "fields": [
+    {
+      "name": "transcript",
+      "label": "Transcript",
+      "type": "RICH_TEXT",
+      "icon": "IconMessage2",
+      "description": "Timestamped two-channel call transcript. Audio is never stored in Twenty.",
+      "isNullable": true
+    },
+    {
+      "name": "summary",
+      "label": "Summary",
+      "type": "RICH_TEXT",
+      "icon": "IconFileDescription",
+      "description": "Zod-validated Dutch structured call summary.",
+      "isNullable": true
+    },
+    {
+      "name": "nextAction",
+      "label": "Next Action",
+      "type": "TEXT",
+      "icon": "IconArrowForwardUp",
+      "description": "Recommended next action from the structured call summary.",
+      "isNullable": true
+    },
+    {
+      "name": "followUpAt",
+      "label": "Follow Up At",
+      "type": "DATE_TIME",
+      "icon": "IconCalendarDue",
+      "description": "Explicitly agreed follow-up date and time, when present.",
+      "isNullable": true
+    },
+    {
+      "name": "outcome",
+      "label": "Outcome",
+      "type": "SELECT",
+      "icon": "IconPhoneCheck",
+      "description": "Business outcome produced by the recording summary.",
+      "isNullable": true,
+      "options": [
+        { "label": "Follow-up needed", "value": "FOLLOW_UP_NEEDED", "color": "orange", "position": 0 },
+        { "label": "Appointment made", "value": "APPOINTMENT_MADE", "color": "green", "position": 1 },
+        { "label": "Information provided", "value": "INFORMATION_PROVIDED", "color": "blue", "position": 2 },
+        { "label": "Not interested", "value": "NOT_INTERESTED", "color": "red", "position": 3 },
+        { "label": "No action", "value": "NO_ACTION", "color": "gray", "position": 4 }
+      ]
+    },
+    {
+      "name": "language",
+      "label": "Language",
+      "type": "SELECT",
+      "icon": "IconLanguage",
+      "description": "Spoken language classification for the call.",
+      "isNullable": true,
+      "options": [
+        { "label": "Dutch", "value": "DUTCH", "color": "blue", "position": 0 },
+        { "label": "English", "value": "ENGLISH", "color": "green", "position": 1 },
+        { "label": "Mixed", "value": "MIXED", "color": "purple", "position": 2 }
+      ]
+    },
+    {
+      "name": "processingStatus",
+      "label": "Processing Status",
+      "type": "SELECT",
+      "icon": "IconProgressCheck",
+      "description": "Recording processing lifecycle without changing the AMI answer status.",
+      "isNullable": true,
+      "options": [
+        { "label": "Uploaded", "value": "UPLOADED", "color": "gray", "position": 0 },
+        { "label": "Transcribing", "value": "TRANSCRIBING", "color": "blue", "position": 1 },
+        { "label": "Summarizing", "value": "SUMMARIZING", "color": "purple", "position": 2 },
+        { "label": "Complete", "value": "COMPLETE", "color": "green", "position": 3 },
+        { "label": "Failed", "value": "FAILED", "color": "red", "position": 4 }
+      ]
+    }
+  ],
+  "runtimeRole": {
+    "label": "Easybell recording ingest",
+    "settingsAndMetadata": false,
+    "objectPermissions": {
+      "call": { "read": true, "create": false, "update": true, "delete": false, "destroy": false },
+      "person": { "read": true, "create": false, "update": false, "delete": false, "destroy": false },
+      "company": { "read": true, "create": false, "update": false, "delete": false, "destroy": false },
+      "task": { "read": false, "create": false, "update": false, "delete": false, "destroy": false }
+    }
+  }
+}

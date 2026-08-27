@@ -40,19 +40,20 @@ Attach a persistent volume to PostgreSQL, enable the snapshot schedule, implemen
 
 ## 3. Create application services
 
-Connect this GitHub repository to three Railway services:
+Connect this GitHub repository to these Railway services:
 
 | Railway service | Root directory | Config file |
 | --- | --- | --- |
 | `server` | `/services/server` | `/services/server/railway.json` |
 | `worker` | `/services/worker` | `/services/worker/railway.json` |
 | `email-bridge` | `/services/email-bridge` | `/services/email-bridge/railway.json` |
+| `easybell-recording-ingest` | `/services/easybell-recording-ingest` | `/services/easybell-recording-ingest/railway.json` |
 
 Railway does not infer the config-file path from the service root. Set the root directory and Railway config-file path independently for each service exactly as shown, then inspect the resolved deployment settings before deploying.
 
 The current private GitHub repository/plan cannot enforce branch protection. Until the plan or organization is upgraded, production changes use a manual gate: branch from `main`, open a pull request, obtain an independent review, confirm checks pass, manually merge, then deploy from `main`. Do not treat the absence of enforcement as approval to push changes directly.
 
-Do not enable a public domain or TCP proxy for the worker or email bridge. Give the server a generated Railway domain initially; add a custom domain only after health and recovery verification.
+Do not enable a public domain or TCP proxy for the worker, email bridge, AMI connector, email-inbox connector, CLIProxyAPI, databases, or Redis. Give the server a generated Railway domain initially; the only additional public domain is the reviewed Easybell recording-ingest HTTPS service described in `docs/easybell-recording-ingest.md`.
 
 Set every variable described in `docs/environment.md`. Railway references must point at the private PostgreSQL and Redis services, not public URLs. Generate independent `ENCRYPTION_KEY` and `APP_SECRET` values from at least 32 cryptographically random bytes each; each secret must then have the same value on server and worker. Store both only as secret variables.
 

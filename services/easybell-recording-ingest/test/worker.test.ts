@@ -1,0 +1,272 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { RecordingJob } from "../src/job.js";
+import { DeepgramSubmitError } from "../src/deepgram.js";
+import { RecordingWorker } from "../src/worker.js";
+
+const job: RecordingJob = {
+  attempt: 0,
+  byteLength: 64_044,
+  callId: "11111111-1111-4111-8111-111111111111",
+  createdAt: "2026-08-27T10:00:00.000Z",
+  durationSeconds: 1,
+  endpointName: "nand",
+  extension: "employee-a",
+  key: "temporary/object.wav",
+  revision: 0,
+  stage: "DELETING_AUDIO",
+  versionId: "exact-version",
+};
+
+test("deletes the exact audio version before completing the job", async () => {
+  const events: string[] = [];
+  const worker = new RecordingWorker({
+    config: {
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: 0,
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async () => { throw new Error("unused"); } },
+    outbox: {
+      assertReady: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job, leaseOwner }),
+      complete: async () => { events.push("complete"); },
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async () => undefined,
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async () => undefined,
+      acceptTranscript: async () => "ACCEPTED" as const,
+    },
+    storage: {
+      deleteExact: async (key, versionId) => { events.push(`delete:${key}:${versionId}`); },
+      getBody: async () => { throw new Error("unused"); },
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { throw new Error("unused"); } },
+    twenty: {
+      complete: async () => undefined,
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  assert.equal(await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z")), true);
+  assert.deepEqual(events, ["delete:temporary/object.wav:exact-version", "complete"]);
+});
+
+test("waits for an asynchronous callback after an unconfirmed Deepgram submit", async () => {
+  let savedStage = "";
+  let callbackUrl = "";
+  const submitting: RecordingJob = { ...job, stage: "TRANSCRIPTION_SUBMITTING" };
+  const worker = new RecordingWorker({
+    config: {
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: undefined,
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async (_body, callback) => {
+      callbackUrl = callback;
+      throw new DeepgramSubmitError("deepgram_submit_unconfirmed", true);
+    } },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: submitting, leaseOwner }),
+      complete: async () => undefined,
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async () => undefined,
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async (_claimed, next) => { savedStage = next.stage; },
+    },
+    storage: {
+      assertVersioningEnabled: async () => undefined,
+      deleteExact: async () => undefined,
+      getBody: async () => Buffer.from("audio"),
+      sweepExpired: async () => 0,
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { throw new Error("unused"); } },
+    twenty: {
+      complete: async () => undefined,
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
+  assert.equal(savedStage, "AWAITING_TRANSCRIPT");
+  const callback = new URL(callbackUrl);
+  assert.match(callback.searchParams.get("signature") ?? "", /^[a-f0-9]{64}$/);
+  assert.equal(callback.searchParams.has("token"), false);
+  assert.equal(callbackUrl.includes("callback"), true);
+});
+
+test("bounds callback-wait replays instead of resetting their attempt count", async () => {
+  let failedCategory = "";
+  const awaiting: RecordingJob = {
+    ...job,
+    attempt: 11,
+    callbackDeadlineAt: "2026-08-27T10:00:00.000Z",
+    stage: "AWAITING_TRANSCRIPT",
+  };
+  const worker = new RecordingWorker({
+    config: {
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: undefined,
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async () => { throw new Error("unused"); } },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: awaiting, leaseOwner }),
+      complete: async () => undefined,
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async (_claimed, _failed, category) => { failedCategory = category; },
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async () => { throw new Error("must not save exhausted callback job"); },
+    },
+    storage: {
+      assertVersioningEnabled: async () => undefined,
+      deleteExact: async () => undefined,
+      getBody: async () => { throw new Error("unused"); },
+      sweepExpired: async () => 0,
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { throw new Error("unused"); } },
+    twenty: {
+      complete: async () => undefined,
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  await worker.processOne(Date.parse("2026-08-27T10:30:01.000Z"));
+  assert.equal(failedCategory, "deepgram_callback_exhausted");
+});
+
+test("never automatically replays a summary after its durable in-flight checkpoint", async () => {
+  let summaryCalls = 0;
+  let failedCategory = "";
+  const inFlight: RecordingJob = { ...job, stage: "SUMMARY_IN_FLIGHT" };
+  const worker = new RecordingWorker({
+    config: {
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: 0,
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async () => { throw new Error("unused"); } },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      checkpoint: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: inFlight, leaseOwner }),
+      complete: async () => undefined,
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async (_claimed, _failed, category) => { failedCategory = category; },
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async () => undefined,
+    },
+    storage: {
+      assertVersioningEnabled: async () => undefined,
+      deleteExact: async () => undefined,
+      getBody: async () => { throw new Error("unused"); },
+      sweepExpired: async () => 0,
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { summaryCalls += 1; throw new Error("must not run"); } },
+    twenty: {
+      complete: async () => undefined,
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
+  assert.equal(summaryCalls, 0);
+  assert.equal(failedCategory, "cliproxy_result_unconfirmed");
+});
+
+test("durably marks a summary in flight before making its single model request", async () => {
+  const events: string[] = [];
+  const summarizing: RecordingJob = {
+    ...job,
+    callEndedAt: "2026-08-27T10:00:00.000Z",
+    stage: "SUMMARIZING",
+    turns: [
+      { channel: 0, start: 0, end: 0.2, text: "Hallo" },
+      { channel: 1, start: 0.3, end: 0.5, text: "Goedendag" },
+    ],
+  };
+  const summary = {
+    actiepunten: [],
+    belangrijksteFeiten: [],
+    besluitenEnToezeggingen: [],
+    bezwarenOfRisicos: [],
+    followUpAt: null,
+    language: "DUTCH" as const,
+    nextAction: "Geen actie",
+    outcome: "NO_ACTION" as const,
+    samenvatting: "Kort gesprek.",
+    volgendeStap: "Geen.",
+    voorgesteldeCrmWijzigingen: [],
+  };
+  const worker = new RecordingWorker({
+    config: {
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: 0,
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async () => { throw new Error("unused"); } },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      checkpoint: async (claimed, next) => {
+        events.push(`checkpoint:${next.stage}`);
+        claimed.job = { ...next, revision: claimed.job.revision + 1 };
+      },
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: summarizing, leaseOwner }),
+      complete: async () => undefined,
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async () => undefined,
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async (_claimed, next) => { events.push(`save:${next.stage}`); },
+    },
+    storage: {
+      assertVersioningEnabled: async () => undefined,
+      deleteExact: async () => undefined,
+      getBody: async () => { throw new Error("unused"); },
+      sweepExpired: async () => 0,
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { events.push("model"); return summary; } },
+    twenty: {
+      complete: async () => undefined,
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
+  assert.deepEqual(events, ["checkpoint:SUMMARY_IN_FLIGHT", "model", "save:UPDATING_TWENTY"]);
+});

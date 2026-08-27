@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { callSummarySchema } from "./summary.js";
+
+const turnSchema = z.object({
+  channel: z.union([z.literal(0), z.literal(1)]),
+  end: z.number().nonnegative(),
+  start: z.number().nonnegative(),
+  text: z.string().min(1),
+});
+
+export const recordingJobSchema = z.object({
+  attempt: z.number().int().nonnegative(),
+  byteLength: z.number().int().positive(),
+  callbackDeadlineAt: z.string().datetime({ offset: true }).optional(),
+  callId: z.string().uuid().optional(),
+  callEndedAt: z.string().datetime({ offset: true }).optional(),
+  createdAt: z.string().datetime({ offset: true }),
+  deepgramDurationSeconds: z.number().positive().max(3_601).optional(),
+  deepgramRequestId: z.string().uuid().optional(),
+  durationSeconds: z.number().positive().max(3_600),
+  endpointName: z.enum(["nand", "dren"]),
+  extension: z.string().min(1),
+  key: z.string().min(1),
+  failureCategory: z.string().min(1).max(100).optional(),
+  resumeStage: z.enum([
+    "UPLOADED",
+    "TRANSCRIBING",
+    "TRANSCRIPTION_SUBMITTING",
+    "AWAITING_TRANSCRIPT",
+    "TRANSCRIPT_READY",
+    "AWAITING_CHANNEL_MAPPING",
+    "SUMMARIZING",
+    "SUMMARY_IN_FLIGHT",
+    "UPDATING_TWENTY",
+    "DELETING_AUDIO",
+  ]).optional(),
+  revision: z.number().int().nonnegative(),
+  stage: z.enum([
+    "UPLOADED",
+    "TRANSCRIBING",
+    "TRANSCRIPTION_SUBMITTING",
+    "AWAITING_TRANSCRIPT",
+    "TRANSCRIPT_READY",
+    "AWAITING_CHANNEL_MAPPING",
+    "SUMMARIZING",
+    "SUMMARY_IN_FLIGHT",
+    "UPDATING_TWENTY",
+    "DELETING_AUDIO",
+    "FAILED",
+  ]),
+  summary: callSummarySchema.optional(),
+  turns: z.array(turnSchema).optional(),
+  transcriptionLatencyMs: z.number().int().nonnegative().optional(),
+  transcriptionSubmittedAt: z.string().datetime({ offset: true }).optional(),
+  versionId: z.string().min(1),
+}).strict();
+
+export type RecordingJob = z.infer<typeof recordingJobSchema>;

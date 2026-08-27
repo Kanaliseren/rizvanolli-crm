@@ -152,6 +152,35 @@ The connector never logs authenticated frames, identifiers, or phone numbers. AM
 
 The connector must remain one Amsterdam replica with no public domain or TCP proxy. Enable Railway Static Outbound IPs and add every assigned IPv4 address to the Easybell allowlist before setting `AMI_CONNECT_ENABLED=true`. There is no automatic TLS-to-plaintext fallback. Keep `AMI_INTERNAL_NUMBER_MAP_JSON`, Redis credentials, the Twenty key, and all provider credentials sealed. Never copy their values into logs, screenshots, issues, or pull requests.
 
+## Easybell recording ingest only
+
+This is the sole new public ingress. Keep its upload path fixed and put the per-user credential in the query value so Railway path logs cannot capture it. All secrets below belong only to `easybell-recording-ingest`; do not copy the AMI key, CLIProxy OAuth state, Twenty administrator key, or general S3 credential into it.
+
+| Variable | Value/source | Secret | Purpose |
+| --- | --- | --- | --- |
+| `PORT` | Literal `8080` | No | Public liveness, readiness, and PUT listener |
+| `PUBLIC_BASE_URL` | The service's final Railway HTTPS origin | No | Builds the fixed authenticated Deepgram callback URL |
+| `NAND_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Nand's independently rotatable PUT credential |
+| `DREN_UPLOAD_TOKEN` | At least 32 cryptographically random bytes, URL-safe | Yes | Dren's different independently rotatable PUT credential |
+| `DEEPGRAM_CALLBACK_TOKEN` | A third, distinct value of at least 32 cryptographically random bytes, URL-safe | Yes | Authenticates asynchronous Deepgram callback delivery |
+| `DEDUPE_PEPPER` | At least 32 cryptographically random bytes | Yes | HMACs upload fingerprints so Redis contains no reusable audio hash |
+| `NAND_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Nand's token to the correlation identity |
+| `DREN_INTERNAL_EXTENSION` | Exact reviewed AMI/Twenty extension | Yes | Binds Dren's token to the correlation identity |
+| `EMPLOYEE_CHANNEL_INDEX` | Initially unset; then literal `0` or `1` after the first controlled call | No | Enables employee/customer labels only after observed proof |
+| `REDIS_URL` | Railway reference to Redis's private `REDIS_URL` | Yes | Namespaced AOF job, checkpoint, retry, and dedupe state |
+| `RECORDING_S3_REGION` | Existing EU S3 region | No | Temporary-audio signing region |
+| `RECORDING_S3_BUCKET` | Existing private S3 bucket | No | Temporary-audio bucket |
+| `RECORDING_S3_PREFIX` | Literal `temporary/easybell-recordings/v1/` | No | Narrow seven-day temporary recording namespace |
+| `RECORDING_S3_ACCESS_KEY_ID` | Dedicated prefix-scoped IAM access key | Yes | Temporary-audio authentication |
+| `RECORDING_S3_SECRET_ACCESS_KEY` | Dedicated prefix-scoped IAM secret | Yes | Temporary-audio authentication |
+| `RECORDING_S3_ENDPOINT` | Omit for native AWS S3 | No | Optional separately reviewed S3-compatible endpoint |
+| `DEEPGRAM_API_KEY` | Dedicated Deepgram project key | Yes | EU Nova-3 prerecorded transcription only |
+| `CLIPROXY_BASE_URL` | Literal `http://cliproxy.railway.internal:8317/v1` | No | Private keyless GPT-5.6 Sol Medium route |
+| `TWENTY_BASE_URL` | Literal `https://crm.rizvanolli.com` | No | Self-hosted Twenty GraphQL origin |
+| `TWENTY_API_KEY` | Dedicated least-privilege recording key | Yes | Read Calls/Person/Company and update Calls only; no create, delete, metadata, Task, Person, or Company writes |
+
+The two upload tokens, callback signing key, dedupe pepper, extensions, Deepgram key, S3 keypair, Twenty key, and Redis URL are sealed. All three token/key values must be distinct. Deepgram receives only a per-job HMAC callback signature, never the reusable signing key. The S3 principal is limited to the dedicated prefix and exact-version get/put/delete/list operations; the lifecycle expires current versions after six days and noncurrent versions after one more day, while the service exact-version sweep starts at 6.5 days and fails readiness on error. The service never receives CLIProxy OAuth material or a CLIProxy API key. See `docs/easybell-recording-ingest.md`.
+
 ## Email inbox connector only
 
 The connector projects full Twenty message subjects and plain-text bodies into the workspace Email object, so synchronization starts disabled and access overrides must be verified before records exist. Keep `EMAIL_SYNC_ENABLED=false` until the app or metadata fallback, unique index, role inventory, full-content API read, Redis AOF, dedicated least-privilege key, request budget, quarantine operations, and controlled-message plan have passed the gates in `docs/email-inbox.md`. Redis and logs store no message content, handles, names, or addresses.
