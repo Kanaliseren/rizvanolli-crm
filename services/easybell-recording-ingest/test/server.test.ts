@@ -278,3 +278,65 @@ test("durably accepts an authenticated Deepgram callback with matching duration"
   assert.equal(acceptedStage, "TRANSCRIPT_READY");
   await new Promise<void>((resolve) => ingest.server.close(() => resolve()));
 });
+
+test("accepts a valid callback when only one audio channel contains speech", async (t) => {
+  const callbackToken = "c".repeat(48);
+  const callbackJob = {
+    attempt: 0,
+    byteLength: 64_044,
+    callId: "11111111-1111-4111-8111-111111111111",
+    createdAt: "2026-08-28T10:00:00.000Z",
+    durationSeconds: 1,
+    endpointName: "nand" as const,
+    extension: "employee-a",
+    key: "temporary/easybell-recordings/v1/object.wav",
+    revision: 2,
+    stage: "AWAITING_TRANSCRIPT" as const,
+    versionId: "version",
+  };
+  let acceptedTurns = 0;
+  const ingest = createIngestServer({
+    config: {
+      dedupePepper: "p".repeat(48),
+      deepgramCallbackToken: callbackToken,
+      endpoints: [endpoint],
+      port: 0,
+    },
+    outbox: {
+      acceptTranscript: async (_id, _expected, replacement) => {
+        acceptedTurns = replacement.turns?.length ?? 0;
+        return "ACCEPTED";
+      },
+      assertReady: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" }),
+      get: async () => callbackJob,
+    },
+    storage: { deleteExact: async () => undefined, upload: async () => { throw new Error("unused"); } },
+  });
+  await ingest.initialize();
+  await new Promise<void>((resolve) => ingest.server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => ingest.server.close(() => resolve())));
+  const address = ingest.server.address();
+  assert.ok(address && typeof address === "object");
+  const callbackJobId = "f".repeat(64);
+  const signature = createHmac("sha256", callbackToken).update(callbackJobId).digest("hex");
+  const response = await fetch(
+    `http://127.0.0.1:${address.port}/deepgram/callback?job=${callbackJobId}&signature=${signature}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        metadata: { channels: 2, duration: 1, request_id: "11111111-1111-4111-8111-111111111111" },
+        results: { channels: [
+          { alternatives: [{ transcript: "alleen medewerker", words: [
+            { word: "alleen", start: 0, end: 0.1 },
+            { word: "medewerker", start: 0.2, end: 0.3 },
+          ] }] },
+          { alternatives: [{ transcript: "", words: [] }] },
+        ] },
+      }),
+    },
+  );
+  assert.equal(response.status, 202);
+  assert.equal(acceptedTurns, 1);
+});

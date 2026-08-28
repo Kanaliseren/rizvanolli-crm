@@ -1,32 +1,54 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { callSummarySchema, renderSummary, Summarizer } from "../src/summary.js";
+import {
+  callSummarySchema,
+  persistedCallSummarySchema,
+  renderSummary,
+  Summarizer,
+} from "../src/summary.js";
 
 const valid = {
-  actiepunten: [{ action: "Terugbellen", owner: "Nand", deadline: null }],
+  actiepunten: [{ action: "Terugbellen", owner: "MEDEWERKER", deadline: null }],
   belangrijksteFeiten: ["De klant heeft informatie gevraagd."],
-  besluitenEnToezeggingen: [],
-  bezwarenOfRisicos: [],
+  dispositionReason: "NO_PAIN",
   followUpAt: null,
-  language: "MIXED",
+  language: "DUTCH",
   nextAction: "De klant terugbellen",
   nextActionOwner: "MEDEWERKER",
+  objection: null,
+  otherTaxationSoftware: [],
   outcome: "FOLLOW_UP_NEEDED",
   samenvatting: "Een kort gesprek.",
-  volgendeStap: "Terugbellen na intern overleg.",
-  voorgesteldeCrmWijzigingen: [],
+  taxationMarkets: ["RESIDENTIAL", "RENTAL_STATE"],
+  taxationSoftware: ["FLUX"],
+  title: "Prijs en implementatieplanning",
+  voorgesteldeCrmWijzigingen: [{
+    confidence: "HIGH",
+    evidence: "De klant noemt Flux als gebruikte software.",
+    field: "taxationSoftware",
+    proposedValue: "Flux",
+    target: "COMPANY",
+  }],
 } as const;
 
 test("validates exact structured GPT output and renders Dutch headings", () => {
   const parsed = callSummarySchema.parse(valid);
   assert.match(renderSummary(parsed), /## Samenvatting/);
+  assert.match(renderSummary(parsed), /Taxatiesoftware: Flux/);
+  assert.match(renderSummary(parsed), /Woningtaxaties, Woningen in verhuurde staat/);
   assert.match(renderSummary(parsed), /## Voorgestelde CRM-wijzigingen/);
 });
 
 test("rejects unknown structured fields and invalid enum values", () => {
   assert.equal(callSummarySchema.safeParse({ ...valid, secret: "no" }).success, false);
   assert.equal(callSummarySchema.safeParse({ ...valid, outcome: "DEMO_BOOKED" }).success, false);
-  assert.equal(callSummarySchema.safeParse({ ...valid, samenvatting: "x".repeat(8_001) }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, samenvatting: "x".repeat(2_001) }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, title: "x".repeat(121) }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, taxationMarkets: ["UNKNOWN", "RESIDENTIAL"] }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, taxationMarkets: ["RESIDENTIAL", "RESIDENTIAL"] }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, taxationSoftware: ["FLUX", "FLUX"] }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, taxationSoftware: ["OTHER"] }).success, false);
+  assert.equal(callSummarySchema.safeParse({ ...valid, actiepunten: [{ action: "Terugbellen", owner: "Nand", deadline: null }] }).success, false);
 });
 
 test("requires explicit next-action ownership", () => {
@@ -35,6 +57,27 @@ test("requires explicit next-action ownership", () => {
 
   const { nextActionOwner: _owner, ...ownerless } = valid;
   assert.equal(callSummarySchema.safeParse(ownerless).success, false);
+});
+
+test("upgrades a persisted pre-title summary without losing the completed job", () => {
+  const legacy = {
+    actiepunten: [{ action: "Terugbellen", owner: "Nand", deadline: null }],
+    belangrijksteFeiten: ["De klant heeft informatie gevraagd."],
+    besluitenEnToezeggingen: [],
+    bezwarenOfRisicos: ["Geen duidelijke behoefte."],
+    followUpAt: null,
+    language: "DUTCH",
+    nextAction: "De klant terugbellen",
+    nextActionOwner: "MEDEWERKER",
+    outcome: "FOLLOW_UP_NEEDED",
+    samenvatting: "Een kort gesprek.",
+    volgendeStap: "Terugbellen na intern overleg.",
+    voorgesteldeCrmWijzigingen: ["Noteer de gebruikte software."],
+  };
+  const parsed = persistedCallSummarySchema.parse(legacy);
+  assert.equal(parsed.title, "Gesprek");
+  assert.equal(parsed.actiepunten[0]?.owner, "ONBEKEND");
+  assert.deepEqual(parsed.taxationSoftware, ["UNKNOWN"]);
 });
 
 test("bounds CLIProxy output and sends a stable advisory request key", async () => {
@@ -48,7 +91,7 @@ test("bounds CLIProxy output and sends a stable advisory request key", async () 
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(valid) } }] }), { status: 200 });
     },
   });
-  await summarizer.summarize("neutral transcript", "2026-08-27T10:00:00.000Z", "opaque:summary:v1");
+  await summarizer.summarize("neutral transcript", "2026-08-27T10:00:00.000Z", "opaque:summary:v2");
   assert.equal(body?.max_completion_tokens, 4_000);
-  assert.equal(idempotencyKey, "opaque:summary:v1");
+  assert.equal(idempotencyKey, "opaque:summary:v2");
 });

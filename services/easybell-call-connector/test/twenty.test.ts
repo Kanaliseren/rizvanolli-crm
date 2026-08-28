@@ -73,6 +73,7 @@ test("creates a Call linked to the one exact Person and its Company", async () =
   assert(create);
   const input = create.variables.input as Record<string, unknown>;
   assert.equal(input.matchStatus, "MATCHED");
+  assert.equal(input.name, "Gesprek");
   assert.equal(input.personId, "person-1");
   assert.equal(input.companyId, "company-1");
   assert.equal("summary" in input, false);
@@ -174,6 +175,7 @@ test("ambiguous People are terminal and never fall through to Companies", async 
 
 test("an uncertain create response retries through lookup and update, never a second create", async () => {
   const operations: string[] = [];
+  let updateInput: Record<string, unknown> | undefined;
   let lookup = 0;
   const client = new TwentyClient({
     apiKey: "test-api-key",
@@ -199,6 +201,7 @@ test("an uncertain create response retries through lookup and update, never a se
         throw new Error("simulated response loss after acceptance");
       }
       operations.push("update");
+      updateInput = body.variables.input as Record<string, unknown>;
       return response({ updateCall: { id: "call-1" } });
     },
   });
@@ -209,6 +212,8 @@ test("an uncertain create response retries through lookup and update, never a se
   assert.equal(await client.synchronize(envelope), "updated");
   assert.equal(operations.filter((operation) => operation === "create").length, 1);
   assert.equal(operations.filter((operation) => operation === "update").length, 1);
+  assert(updateInput);
+  assert.equal("name" in updateInput, false);
 });
 
 test("multiple existing Calls for one provider key require reconciliation", async () => {
@@ -241,10 +246,16 @@ test("anonymous Calls skip Person data and remain unlinked", async () => {
         : response({ createCall: { id: "call-1" } });
     },
   });
-  await client.synchronize({ ...envelope, externalPhoneE164: null });
+  await client.synchronize({
+    ...envelope,
+    answeredAt: null,
+    externalPhoneE164: null,
+    status: "UNANSWERED",
+  });
   assert.equal(requests.some(({ query }) => query.includes("FindPeopleForCallMatching")), false);
   const input = requests[1]?.variables.input as Record<string, unknown>;
   assert.equal(input.matchStatus, "ANONYMOUS");
+  assert.equal(input.name, "Niet opgenomen");
   assert.equal(input.personId, null);
   assert.equal(input.companyId, null);
 });

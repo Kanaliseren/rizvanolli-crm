@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { callSummarySchema } from "./summary.js";
+import { persistedCallSummarySchema } from "./summary.js";
 
 const turnSchema = z.object({
   channel: z.union([z.literal(0), z.literal(1)]),
@@ -48,7 +48,7 @@ export const recordingJobSchema = z.object({
     "DELETING_AUDIO",
     "FAILED",
   ]),
-  summary: callSummarySchema.optional(),
+  summary: persistedCallSummarySchema.optional(),
   turns: z.array(turnSchema).optional(),
   transcriptionLatencyMs: z.number().int().nonnegative().optional(),
   transcriptionSubmittedAt: z.string().datetime({ offset: true }).optional(),

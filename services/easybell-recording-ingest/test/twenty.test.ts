@@ -59,15 +59,18 @@ test("completes only the existing Call with the reviewed structured fields", asy
   const summary: CallSummary = {
     actiepunten: [],
     belangrijksteFeiten: [],
-    besluitenEnToezeggingen: [],
-    bezwarenOfRisicos: [],
+    dispositionReason: "UNKNOWN",
     followUpAt: null,
     language: "DUTCH",
     nextAction: "Stuurt de bevestiging per e-mail.",
     nextActionOwner: "KLANT",
+    objection: null,
+    otherTaxationSoftware: [],
     outcome: "FOLLOW_UP_NEEDED",
     samenvatting: "Kort gesprek.",
-    volgendeStap: "Geen.",
+    taxationMarkets: ["UNKNOWN"],
+    taxationSoftware: ["UNKNOWN"],
+    title: "Bevestiging van de vervolgstap",
     voorgesteldeCrmWijzigingen: [],
   };
   await client.complete(uuid, "labelled transcript", summary, "rendered summary");
@@ -76,6 +79,7 @@ test("completes only the existing Call with the reviewed structured fields", asy
   assert.deepEqual(input, {
     followUpAt: null,
     language: "DUTCH",
+    name: "Bevestiging van de vervolgstap",
     nextAction: "Klant: Stuurt de bevestiging per e-mail.",
     outcome: "FOLLOW_UP_NEEDED",
     processingStatus: "COMPLETE",
