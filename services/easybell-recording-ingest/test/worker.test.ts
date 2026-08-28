@@ -205,6 +205,7 @@ test("never automatically replays a summary after its durable in-flight checkpoi
 
 test("durably marks a summary in flight before making its single model request", async () => {
   const events: string[] = [];
+  let idempotencyKey = "";
   const summarizing: RecordingJob = {
     ...job,
     callEndedAt: "2026-08-27T10:00:00.000Z",
@@ -217,15 +218,18 @@ test("durably marks a summary in flight before making its single model request",
   const summary = {
     actiepunten: [],
     belangrijksteFeiten: [],
-    besluitenEnToezeggingen: [],
-    bezwarenOfRisicos: [],
+    dispositionReason: "UNKNOWN" as const,
     followUpAt: null,
     language: "DUTCH" as const,
     nextAction: "Geen actie",
     nextActionOwner: "GEEN" as const,
+    objection: null,
+    otherTaxationSoftware: [],
     outcome: "NO_ACTION" as const,
     samenvatting: "Kort gesprek.",
-    volgendeStap: "Geen.",
+    taxationMarkets: ["UNKNOWN" as const],
+    taxationSoftware: ["UNKNOWN" as const],
+    title: "Korte kennismaking",
     voorgesteldeCrmWijzigingen: [],
   };
   const worker = new RecordingWorker({
@@ -260,7 +264,11 @@ test("durably marks a summary in flight before making its single model request",
       sweepExpired: async () => 0,
       upload: async () => { throw new Error("unused"); },
     },
-    summarizer: { summarize: async () => { events.push("model"); return summary; } },
+    summarizer: { summarize: async (_transcript, _endedAt, key) => {
+      events.push("model");
+      idempotencyKey = key;
+      return summary;
+    } },
     twenty: {
       complete: async () => undefined,
       findCandidates: async () => [],
@@ -270,4 +278,5 @@ test("durably marks a summary in flight before making its single model request",
   });
   await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
   assert.deepEqual(events, ["checkpoint:SUMMARY_IN_FLIGHT", "model", "save:UPDATING_TWENTY"]);
+  assert.equal(idempotencyKey, `${"a".repeat(64)}:summary:v2`);
 });

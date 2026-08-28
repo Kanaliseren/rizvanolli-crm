@@ -23,7 +23,7 @@ test("merges two channels chronologically and labels only after mapping", () => 
   assert.match(renderTranscript(turns, 1), /Medewerker: Hi!/);
 });
 
-test("requires usable speech on both Easybell tracks", () => {
+test("keeps a one-sided transcript when the other Easybell track is silent", () => {
   const response = deepgramResponseSchema.parse({
     metadata: { channels: 2, duration: 1, request_id: "11111111-1111-4111-8111-111111111111" },
     results: { channels: [
@@ -31,5 +31,10 @@ test("requires usable speech on both Easybell tracks", () => {
       { alternatives: [{ transcript: "", words: [] }] },
     ] },
   });
-  assert.throws(() => mergeChannelTranscript(response), /both_channels/);
+  assert.deepEqual(mergeChannelTranscript(response), [{
+    channel: 0,
+    end: 0.5,
+    start: 0,
+    text: "Hallo",
+  }]);
 });

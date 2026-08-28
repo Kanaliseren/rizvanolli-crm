@@ -29,6 +29,17 @@ test("submits only to Deepgram EU with asynchronous Nova-3 multilingual options"
   assert.equal(url.searchParams.get("multichannel"), "true");
   assert.equal(url.searchParams.get("smart_format"), "true");
   assert.equal(url.searchParams.get("mip_opt_out"), "true");
+  assert.deepEqual(url.searchParams.getAll("keyterm"), [
+    "Flux",
+    "Kate",
+    "TaxatieWeb",
+    "woningtaxatie",
+    "zakelijke taxatie",
+    "woning in verhuurde staat",
+    "taxatiedossier",
+    "Kadaster",
+    "bestemmingsplan",
+  ]);
   assert.ok(url.searchParams.has("callback"));
   assert.equal(url.searchParams.has("diarize"), false);
 });

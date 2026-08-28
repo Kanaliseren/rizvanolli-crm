@@ -51,9 +51,7 @@ export function mergeChannelTranscript(response: DeepgramResponse): TranscriptTu
   ).filter((word) => word.text.length > 0)
     .sort((left, right) => left.start - right.start || left.channel - right.channel);
 
-  if (!words.some((word) => word.channel === 0) || !words.some((word) => word.channel === 1)) {
-    throw new Error("both_channels_must_contain_speech");
-  }
+  if (words.length === 0) throw new Error("callback_contains_no_speech");
 
   const turns: TranscriptTurn[] = [];
   for (const word of words) {

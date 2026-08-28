@@ -100,6 +100,7 @@ export class TwentyClient {
     await this.update(id, {
       followUpAt: summary.followUpAt,
       language: summary.language,
+      name: summary.title,
       nextAction: renderNextAction(summary),
       outcome: summary.outcome,
       processingStatus: "COMPLETE",

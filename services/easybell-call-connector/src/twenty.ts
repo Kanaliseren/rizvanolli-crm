@@ -108,14 +108,15 @@ export class TwentyClient {
       )
       : personMatch;
     const call: MatchedCall = { ...envelope, ...match };
-    const input = toCallInput(call);
     const existingId = existingIds[0];
     if (existingId) {
-      const data = await this.graphql(UPDATE_CALL, { id: existingId, input });
+      const data = await this.graphql(UPDATE_CALL, { id: existingId, input: toCallInput(call) });
       requireMutationId(data, "updateCall");
       return "updated";
     }
-    const data = await this.graphql(CREATE_CALL, { input });
+    const data = await this.graphql(CREATE_CALL, {
+      input: { ...toCallInput(call), name: initialCallName(call.status) },
+    });
     requireMutationId(data, "createCall");
     return "created";
   }
@@ -223,6 +224,10 @@ export class TwentyClient {
     if (!isRecord(payload.data)) throw new TwentyRequestError("invalid_response", true);
     return payload.data;
   }
+}
+
+function initialCallName(status: MatchedCall["status"]): string {
+  return status === "ANSWERED" ? "Gesprek" : "Niet opgenomen";
 }
 
 function toCallInput(call: MatchedCall): Record<string, unknown> {

@@ -2,6 +2,18 @@ import { z } from "zod";
 import { deepgramResponseSchema, type DeepgramResponse } from "./transcript.js";
 import { ProviderError } from "./retry.js";
 
+const DOMAIN_KEYTERMS = [
+  "Flux",
+  "Kate",
+  "TaxatieWeb",
+  "woningtaxatie",
+  "zakelijke taxatie",
+  "woning in verhuurde staat",
+  "taxatiedossier",
+  "Kadaster",
+  "bestemmingsplan",
+] as const;
+
 export interface DeepgramClientOptions {
   apiKey: string;
   fetchImpl?: typeof fetch;
@@ -24,6 +36,7 @@ export class DeepgramClient {
       smart_format: "true",
       callback: callbackUrl,
     });
+    for (const keyterm of DOMAIN_KEYTERMS) query.append("keyterm", keyterm);
     let response: Response;
     try {
       response = await this.fetchImpl(`https://api.eu.deepgram.com/v1/listen?${query}`, {

@@ -165,7 +165,7 @@ export class RecordingWorker {
         await withRetries(() => this.options.twenty.markProcessingStatus(job.callId!, "SUMMARIZING"), providerRetryOptions);
         const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex);
         await this.options.outbox.checkpoint(claimed, { ...job, stage: "SUMMARY_IN_FLIGHT" });
-        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v1`);
+        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v2`);
         return { ...claimed.job, attempt: 0, stage: "UPDATING_TWENTY", summary };
       }
       case "SUMMARY_IN_FLIGHT":
