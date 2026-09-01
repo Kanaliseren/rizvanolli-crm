@@ -1,0 +1,14 @@
+{
+  "name": "rizvanolli-twenty-outreach-planner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "plan": "node src/cli.js",
+    "schedule": "node src/schedule-cli.js",
+    "test": "node --test test/*.test.js"
+  }
+}

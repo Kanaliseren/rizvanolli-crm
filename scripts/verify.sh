@@ -11,6 +11,7 @@ connector_root="$repo_root/services/easybell-call-connector"
 connector_dockerfile="$connector_root/Dockerfile"
 cliproxy_root="$repo_root/services/cliproxy"
 cliproxy_dockerfile="$cliproxy_root/Dockerfile"
+outreach_root="$repo_root/tools/twenty-outreach-planner"
 
 fail() {
   printf 'verify: %s\n' "$1" >&2
@@ -32,11 +33,43 @@ for required_file in \
   "$cliproxy_root/entrypoint.sh" \
   "$repo_root/scripts/update-twenty.py" \
   "$repo_root/.github/workflows/propose-twenty-upgrade.yml" \
+  "$repo_root/.github/workflows/twenty-outreach.yml" \
   "$repo_root/.github/workflows/verify-twenty-image.yml" \
   "$bridge_root/package-lock.json" \
   "$connector_root/package-lock.json"; do
   [[ -f "$required_file" ]] || fail "missing ${required_file#"$repo_root/"}"
 done
+
+for required_outreach_file in \
+  "$outreach_root/package.json" \
+  "$outreach_root/src/cli.js" \
+  "$outreach_root/src/planner.js" \
+  "$outreach_root/src/schedule-cli.js" \
+  "$outreach_root/src/schedule.js" \
+  "$outreach_root/src/twenty.js" \
+  "$repo_root/docs/twenty-outreach.md"; do
+  [[ -f "$required_outreach_file" ]] || fail "missing ${required_outreach_file#"$repo_root/"}"
+done
+node --test "$outreach_root"/test/*.test.js
+grep -Fq 'export const DAILY_LIMIT = 30' "$outreach_root/src/planner.js" || \
+  fail 'outreach planner daily limit changed from the approved value'
+grep -Fq 'export const APPROVED_SENDER = "dren@vlair.ai"' "$outreach_root/src/planner.js" || \
+  fail 'outreach planner sender changed from the approved mailbox'
+grep -Fq 'export const AMSTERDAM_TIME_ZONE = "Europe/Amsterdam"' "$outreach_root/src/schedule.js" || \
+  fail 'outreach planner timezone changed from Europe/Amsterdam'
+grep -Fq 'cron: "35 7 * * 1-5"' "$repo_root/.github/workflows/twenty-outreach.yml" || \
+  fail 'outreach summer UTC schedule is missing'
+grep -Fq 'cron: "35 8 * * 1-5"' "$repo_root/.github/workflows/twenty-outreach.yml" || \
+  fail 'outreach winter UTC schedule is missing'
+grep -Fq 'TWENTY_OUTREACH_API_KEY' "$repo_root/.github/workflows/twenty-outreach.yml" || \
+  fail 'outreach workflow does not use the dedicated secret'
+grep -Fq -- '--confirm-sender dren@vlair.ai' "$repo_root/.github/workflows/twenty-outreach.yml" || \
+  fail 'outreach workflow does not confirm the approved sender'
+grep -Fq -- '--quiet' "$repo_root/.github/workflows/twenty-outreach.yml" || \
+  fail 'outreach workflow may expose plan names in CI logs'
+if grep -RInE 'sendEmail|sendMessageCampaign' "$outreach_root/src"; then
+  fail 'outreach planner must prepare records but never send email'
+fi
 
 for service_name in server worker email-bridge easybell-call-connector cliproxy; do
   grep -Fq "\"watchPatterns\": [\"/services/$service_name/**\"]" \

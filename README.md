@@ -31,6 +31,8 @@ Railway Buckets are **not compatible** with Twenty v2.30.1. The tagged [`file-st
 - [`docs/google-connection.md`](docs/google-connection.md): Gmail and Google Calendar OAuth rollout, verification, and rollback runbook
 - [`docs/ai-provider.md`](docs/ai-provider.md): private GPT-5.6 Sol provider rollout, rotation, and rollback runbook
 - [`docs/easybell-call-connector.md`](docs/easybell-call-connector.md): Easybell AMI rollout, probe, and rollback runbook
+- [`docs/twenty-outreach.md`](docs/twenty-outreach.md): guarded 30-per-day, company-round outreach procedure
+- [`tools/twenty-outreach-planner`](tools/twenty-outreach-planner): guarded Twenty batch planner; the default-branch schedule queues at 09:35 Amsterdam on weekdays and a field-scoped Twenty workflow performs the individual sends
 
 Run the repository checks with:
 

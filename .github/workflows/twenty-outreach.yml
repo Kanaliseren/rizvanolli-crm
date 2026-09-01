@@ -1,0 +1,43 @@
+name: Queue Twenty outreach
+
+on:
+  schedule:
+    # GitHub schedules are UTC. The guard below chooses exactly one event so
+    # the effective time remains 09:35 Europe/Amsterdam across DST changes.
+    - cron: "35 7 * * 1-5"
+    - cron: "35 8 * * 1-5"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twenty-outreach-production
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Resolve the Amsterdam business run
+        id: schedule
+        env:
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+        run: >-
+          node tools/twenty-outreach-planner/src/schedule-cli.js
+          --schedule "$EVENT_SCHEDULE" >> "$GITHUB_OUTPUT"
+      - name: Queue today's guarded batch in Twenty
+        if: steps.schedule.outputs.active == 'true'
+        env:
+          TWENTY_API_KEY: ${{ secrets.TWENTY_OUTREACH_API_KEY }}
+          TWENTY_BASE_URL: https://crm.rizvanolli.com
+          BUSINESS_DATE: ${{ steps.schedule.outputs.business_date }}
+        run: >-
+          node tools/twenty-outreach-planner/src/cli.js
+          --date "$BUSINESS_DATE"
+          --apply
+          --confirm-date "$BUSINESS_DATE"
+          --confirm-sender dren@vlair.ai
+          --quiet
