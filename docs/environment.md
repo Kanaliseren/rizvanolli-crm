@@ -19,7 +19,7 @@ Store values in Railway; this repository intentionally contains names and owners
 | `STORAGE_S3_SECRET_ACCESS_KEY` | Dedicated least-privilege IAM credential | Yes | S3 authentication |
 | `IS_MULTIWORKSPACE_ENABLED` | Literal `false` | No | Keeps the approved single-workspace model |
 | `IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS` | Literal `true` | No | Restricts new workspace creation to server admins |
-| `LOGIC_FUNCTION_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed logic-function execution |
+| `LOGIC_FUNCTION_TYPE` | Literal `LOCAL` | No | Enables workflow Logic Functions for the two trusted workspace administrators; code runs without sandboxing and must not be made available to untrusted users |
 | `CODE_INTERPRETER_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed code-interpreter execution |
 | `IS_CONFIG_VARIABLES_IN_DB_ENABLED` | Literal `false` | No | Prevents database values from overriding reviewed environment configuration |
 
@@ -105,7 +105,7 @@ Google SSO remains disabled. Gmail and Google Calendar connected accounts use th
 | `MESSAGING_GMAIL_PUBSUB_TOPIC` | Fully qualified Google Pub/Sub topic name | No | Topic passed to Gmail `users.watch`, in `projects/<project-id>/topics/<topic-id>` form |
 | `MESSAGING_GMAIL_PUBSUB_VERIFICATION_EMAIL` | Dedicated Pub/Sub push-auth service-account email | No | Required OIDC `email` claim for Gmail webhook delivery |
 
-Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.35.0 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
+Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.37.4 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
 
 Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
 

@@ -11,7 +11,7 @@
  *
  * Sort: receivedAt DESC — newest first.
  *
- * SDK support note (§5 asked for this to be verified): twenty-sdk@2.35.0 DOES
+ * SDK support note (§5 asked for this to be verified): twenty-sdk@2.37.0 DOES
  * carry view sorts in the manifest. The property is `sorts` (not `sort`, not
  * `orderBy`), each entry needs its own `universalIdentifier` plus
  * `fieldMetadataUniversalIdentifier` and `direction`, and the validator accepts
