@@ -2,7 +2,7 @@
  * App-root entry point for the Email Inbox application config (plan §5).
  *
  * The actual `defineApplication({ ... })` call lives in
- * `src/application.config.ts`. twenty-sdk@2.35.0 resolves the application
+ * `src/application.config.ts`. twenty-sdk@2.37.0 resolves the application
  * config by probing, in order:
  *
  *   src/application.config.ts
