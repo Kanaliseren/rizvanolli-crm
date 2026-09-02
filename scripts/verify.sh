@@ -155,7 +155,7 @@ for required_setting in \
   '`APP_SECRET` | A separate value' \
   '`STORAGE_TYPE` | Literal `S_3`' \
   '`IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS` | Literal `true`' \
-  '`LOGIC_FUNCTION_TYPE` | Literal `DISABLED`' \
+  '`LOGIC_FUNCTION_TYPE` | Literal `LOCAL`' \
   '`CODE_INTERPRETER_TYPE` | Literal `DISABLED`' \
   '`IS_CONFIG_VARIABLES_IN_DB_ENABLED` | Literal `false`' \
   '`PORT` | `3000`' \

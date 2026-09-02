@@ -19,7 +19,7 @@ Store values in Railway; this repository intentionally contains names and owners
 | `STORAGE_S3_SECRET_ACCESS_KEY` | Dedicated least-privilege IAM credential | Yes | S3 authentication |
 | `IS_MULTIWORKSPACE_ENABLED` | Literal `false` | No | Keeps the approved single-workspace model |
 | `IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS` | Literal `true` | No | Restricts new workspace creation to server admins |
-| `LOGIC_FUNCTION_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed logic-function execution |
+| `LOGIC_FUNCTION_TYPE` | Literal `LOCAL` | No | Enables workflow Logic Functions for the two trusted workspace administrators; code runs without sandboxing and must not be made available to untrusted users |
 | `CODE_INTERPRETER_TYPE` | Literal `DISABLED` | No | Prevents unsandboxed code-interpreter execution |
 | `IS_CONFIG_VARIABLES_IN_DB_ENABLED` | Literal `false` | No | Prevents database values from overriding reviewed environment configuration |
 
