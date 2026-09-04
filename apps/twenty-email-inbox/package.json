@@ -12,8 +12,8 @@
   },
   "devDependencies": {
     "@types/node": "24.13.3",
-    "twenty-client-sdk": "2.37.0",
-    "twenty-sdk": "2.37.0",
+    "twenty-client-sdk": "2.38.0",
+    "twenty-sdk": "2.38.0",
     "typescript": "7.0.2"
   }
 }

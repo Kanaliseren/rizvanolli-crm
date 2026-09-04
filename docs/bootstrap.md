@@ -13,7 +13,7 @@ Before deploying Twenty, create an AWS S3 bucket in an EU region with:
 - a dedicated least-privilege IAM identity scoped to this bucket only;
 - access logging or CloudTrail data events appropriate to the data classification.
 
-Railway Buckets are not supported for Twenty v2.37.4. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.37.4/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly configures the S3 client with `forcePathStyle: true`; Railway Buckets require virtual-hosted-style requests. They also lack the object versioning, lifecycle, and access-audit controls required by this production baseline. Local storage is prohibited because Railway service filesystems are ephemeral.
+Railway Buckets are not supported for Twenty v2.38.1. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.38.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly configures the S3 client with `forcePathStyle: true`; Railway Buckets require virtual-hosted-style requests. They also lack the object versioning, lifecycle, and access-audit controls required by this production baseline. Local storage is prohibited because Railway service filesystems are ephemeral.
 
 Use the canonical Twenty value `STORAGE_TYPE=S_3`. For native AWS S3, do not set `STORAGE_S3_ENDPOINT`; the AWS SDK resolves the regional endpoint. That variable is only for a separately reviewed, compatible non-AWS S3 provider.
 
