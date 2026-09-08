@@ -81,7 +81,7 @@ worker_image="$(awk '$1 == "FROM" { print $2 }' "$worker_dockerfile")"
 [[ "$worker_image" == "$expected_image" ]] || fail 'worker image is not the approved pinned release'
 [[ "$server_image" == "$worker_image" ]] || fail 'server and worker image references differ'
 
-grep -Fq 'CMD ["yarn", "worker:prod"]' "$worker_dockerfile" || fail 'worker command is not yarn worker:prod'
+grep -Fq 'CMD ["node", "dist/queue-worker/queue-worker"]' "$worker_dockerfile" || fail 'worker must start Node directly without persistent package-manager processes'
 
 for service_name in server worker; do
   grep -Fq 'patches/gmail-signature.cjs' "$repo_root/services/$service_name/Dockerfile" || \

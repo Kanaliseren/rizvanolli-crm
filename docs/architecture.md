@@ -44,7 +44,9 @@ Only the Twenty server and the narrowly authenticated Easybell recording-ingest 
 | Redis | Queue, coordination, and time-bounded email delivery spool | Authenticated AOF volume; operationally durable but not canonical CRM data | No |
 | AWS S3 | Attachments and other durable object storage | Versioned private bucket | No |
 
-The server starts with Twenty's default production command on port 3000. The worker starts with `yarn worker:prod`. Both run the exact same pinned image. The server is intentionally the only migration and cron owner; the worker disables both behaviors through Railway variables.
+The server starts with Twenty's default production command on port 3000. The worker starts with `node dist/queue-worker/queue-worker`, the command behind upstream's `worker:prod` script. Starting Node directly avoids keeping two Yarn launcher processes resident (approximately 140 MiB combined RSS in the September 8, 2026 audit; shared pages mean RSS is not an exact billing measure). The Docker entrypoint still runs, and no heap limit is imposed. Both run the exact same pinned image. The server is intentionally the only migration and cron owner; the worker disables both behaviors through Railway variables.
+
+For startup rollback, restore `yarn worker:prod` in the worker's Railway start command and redeploy the same image. This change does not modify the schema or job concurrency. Recheck the upstream `worker:prod` script during image upgrades so the direct command continues to match it.
 
 Both Twenty services apply the same narrow build-time overlay to the pinned image for connected Gmail sends. The overlay uses the authenticated mailbox's `sendAs` display name and signature while Twenty composes the MIME message; it does not alter database schema, system-email delivery, or mailbox synchronization. The build aborts if the compiled upstream patch target changes, forcing a review during upgrades rather than silently shipping an incompatible overlay.
 

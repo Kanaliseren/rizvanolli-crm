@@ -6,6 +6,7 @@
     "watchPatterns": ["/services/worker/**"]
   },
   "deploy": {
+    "startCommand": "node dist/queue-worker/queue-worker",
     "restartPolicyType": "ALWAYS",
     "multiRegionConfig": {
       "europe-west4-drams3a": {

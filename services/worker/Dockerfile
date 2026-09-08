@@ -4,4 +4,4 @@ COPY --chown=1000 patches/gmail-signature.cjs /app/packages/twenty-server/dist/m
 COPY --chown=1000 patches/patch-gmail-outbound.mjs /tmp/patch-gmail-outbound.mjs
 RUN node /tmp/patch-gmail-outbound.mjs && rm /tmp/patch-gmail-outbound.mjs
 
-CMD ["yarn", "worker:prod"]
+CMD ["node", "dist/queue-worker/queue-worker"]
