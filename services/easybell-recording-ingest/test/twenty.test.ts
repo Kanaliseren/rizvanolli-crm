@@ -25,6 +25,7 @@ test("queries conservative existing-Call metadata and never exposes a create ope
         id: uuid,
         internalExtension: "employee-a",
         matchStatus: "MATCHED",
+        person: { name: { firstName: "Derk", lastName: "Voorbeeld" } },
         personId: uuid,
         providerCallId: "opaque",
         providerCallKey: "opaque-key",
@@ -32,12 +33,15 @@ test("queries conservative existing-Call metadata and never exposes a create ope
       } }], pageInfo: { hasNextPage: false, endCursor: null } } });
     },
   });
-  assert.equal((await client.findCandidates({
+  const candidates = await client.findCandidates({
     extension: "employee-a",
     uploadedAt: "2026-08-27T10:01:10.000Z",
-  })).length, 1);
+  });
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].person?.name?.firstName, "Derk");
   assert.ok(request);
   assert.match(request.query, /FindRecordingCallCandidates/);
+  assert.match(request.query, /person \{ name \{ firstName lastName \} \}/);
   assert.doesNotMatch(request.query, /createCall|people\s*\(|companies\s*\(/);
   const filter = request.variables.filter as { and: Array<Record<string, Record<string, unknown>>> };
   const endedAtOperators = filter.and

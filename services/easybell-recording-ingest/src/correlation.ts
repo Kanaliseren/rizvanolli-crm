@@ -6,6 +6,7 @@ export interface CallCandidate {
   id: string;
   internalExtension: string;
   matchStatus: "MATCHED" | "NO_MATCH" | "AMBIGUOUS" | "ANONYMOUS";
+  person?: { name?: { firstName?: string | null | undefined; lastName?: string | null | undefined } | null | undefined } | null | undefined;
   personId: string | null;
   providerCallId: string;
   providerCallKey: string;
