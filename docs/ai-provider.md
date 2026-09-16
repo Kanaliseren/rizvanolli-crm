@@ -25,9 +25,13 @@ Set these values identically on the server and worker:
 | Variable | Value |
 | --- | --- |
 | `AI_PROVIDERS` | The reviewed JSON below |
+| `AI_MODELS_DEFAULT_EXTRA_FAST` | `["cliproxy/gpt-5.6-sol-none"]` |
 | `AI_MODELS_DEFAULT_FAST` | `["cliproxy/gpt-5.6-sol-low"]` |
+| `AI_MODELS_DEFAULT_BALANCED` | `["cliproxy/gpt-5.6-sol-medium"]` |
 | `AI_MODELS_DEFAULT_SMART` | `["cliproxy/gpt-5.6-sol-high"]` |
-| `AI_MODELS_DEFAULT_RECOMMENDED` | All five reviewed model IDs from the JSON below |
+| `AI_MODELS_DEFAULT_EXTRA_SMART` | `["cliproxy/gpt-5.6-sol-xhigh"]` |
+
+Since Twenty v2.40.0 users choose a five-stop model tier instead of a named model. Each tier variable is an ordered chain whose first available model is used; the former recommended-models variable and the per-workspace recommended-model allowlist no longer exist, so delete that variable from Railway on both Twenty services.
 
 ```json
 {
@@ -83,7 +87,7 @@ Set these values identically on the server and worker:
 }
 ```
 
-The `authType` marker is required because Twenty v2.38.1 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.38.1 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
+The `authType` marker is required because Twenty v2.41.0 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.41.0 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
 
 ## Rollout
 
@@ -92,8 +96,8 @@ The `authType` marker is required because Twenty v2.38.1 does not register a bas
 3. Set `PORT=8317`, then seal the approved OAuth document in `CLIPROXY_AUTH_JSON_B64` without printing it.
 4. Deploy and confirm terminal `SUCCESS`, `/v1/models` returns 200, and no public domain or TCP proxy exists.
 5. From a service in the same Railway environment, verify `/v1/models` contains all five `gpt-5.6-sol-*` aliases and run a short chat-completions request against each one.
-6. Set the four reviewed AI variables on both Twenty services and wait for both deployments to reach terminal `SUCCESS`.
-7. In **Settings → AI → Models**, keep recommended models enabled and confirm all five GPT-5.6 Sol reasoning levels are available.
+6. Set the six reviewed AI variables on both Twenty services and wait for both deployments to reach terminal `SUCCESS`.
+7. In **Settings → AI → Models**, keep automatic selection enabled and confirm each of the five tiers resolves to its GPT-5.6 Sol reasoning level.
 8. Start a new AI chat and verify a short response and one harmless read-only CRM tool call.
 
 ## Rotation and rollback
@@ -102,7 +106,7 @@ To rotate OAuth, place the replacement encoded document in `CLIPROXY_AUTH_JSON_B
 
 To roll back without losing CRM data:
 
-1. Remove the five `cliproxy/gpt-5.6-sol-*` IDs from the three Twenty model preference variables on server and worker, then remove the `cliproxy` entry from `AI_PROVIDERS` on both services.
+1. Remove the five `cliproxy/gpt-5.6-sol-*` IDs from the five Twenty tier variables on server and worker, then remove the `cliproxy` entry from `AI_PROVIDERS` on both services.
 2. Wait for both Twenty deployments to reach terminal `SUCCESS` and verify the model is absent from Settings → AI.
 3. Stop the private `cliproxy` service. Do not delete its volume until an approved credential-retention decision is recorded.
 4. Revoke the Codex OAuth grant upstream if the integration is retired rather than paused.

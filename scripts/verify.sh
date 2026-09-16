@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-expected_image='twentycrm/twenty:v2.38.1@sha256:6c95b4baf3fcd9746bb513514e058f6dee3da880594c348a9e61ae1619fbd6fd'
+expected_image='twentycrm/twenty:v2.41.0@sha256:47bcefe4e497ceef232f149153a4a61379830f5c898b7da71a5b0e21fd5ea916'
 server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
@@ -96,11 +96,11 @@ cmp -s "$repo_root/services/server/patches/patch-gmail-outbound.mjs" \
   "$repo_root/services/worker/patches/patch-gmail-outbound.mjs" || \
   fail 'server and worker Gmail outbound patches differ'
 node --test "$repo_root/services/server/patches/gmail-signature.test.cjs"
-grep -Fq 'patches/patch-rfc9207.cjs' "$server_dockerfile" || \
-  fail 'server does not apply the OAuth issuer callback patch'
-node --test "$repo_root/services/server/patches/patch-rfc9207.test.cjs"
+if grep -Fq 'patch-rfc9207' "$server_dockerfile"; then
+  fail 'Twenty v2.40.0+ emits the RFC 9207 issuer natively; the legacy patch must not be reapplied'
+fi
 
-expected_node_image='node:24.19.0-slim@sha256:3638d9a6fe4030bd716be989438248074489337ba3275657f93595428be4fc03'
+expected_node_image='node:24.21.0-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
 grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
@@ -117,7 +117,7 @@ inbox_connector_images="$(awk '$1 == "FROM" { print $2 }' "$inbox_connector_dock
 [[ "$inbox_connector_images" == "$expected_node_image" ]] || fail 'email inbox connector image is not the approved pinned release'
 grep -Fq 'CMD ["node", "dist/index.js"]' "$inbox_connector_dockerfile" || fail 'email inbox connector command is not explicit'
 
-expected_cliproxy_image='eceasy/cli-proxy-api:v7.2.135@sha256:53162ac4ebf4f399b729a80830ad13e992add2430e1387a54e09a192987f6df3'
+expected_cliproxy_image='eceasy/cli-proxy-api:v7.3.5@sha256:5b242cde0af975ab21613a763a1fadfe6a87451cd4187cd665aa0447cdb70a09'
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
 [[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
 grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
@@ -169,7 +169,7 @@ if grep -Eq 'postgres-ssl:16\.[0-9]|postgres-ssl:16@sha256' "$repo_root/docs/boo
   fail 'PostgreSQL minor/digest pins are incompatible with Railway PITR'
 fi
 
-redis_image='redis:7.2.15@sha256:6461ca4ac0c5c9d81d53685c3bf76aa81f464a9de6cf3a97b80a1da8d1bb1de4'
+redis_image='redis:7.2.16@sha256:74566c6910d13ae61e7ce73ebd3127438a1fe805b309b097c323142719ec8a5b'
 grep -Fq "$redis_image" "$repo_root/docs/bootstrap.md" || fail 'Redis image is not the approved pinned release'
 redis_start_command='/bin/sh -c '\''exec redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction --requirepass "$REDIS_PASSWORD"'\'''
 grep -Fq -- "$redis_start_command" "$repo_root/docs/bootstrap.md" || fail 'Redis start command must use the explicit shell and exec wrapper'
@@ -181,7 +181,7 @@ for redis_setting in \
   grep -Fq -- "$redis_setting" "$repo_root/docs/bootstrap.md" || fail "missing Redis runtime setting: $redis_setting"
 done
 
-expected_source_path='/blob/twenty/v2.38.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
+expected_source_path='/blob/twenty/v2.41.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
 for evidence_doc in "$repo_root/README.md" "$repo_root/docs/bootstrap.md"; do
   grep -Fq "$expected_source_path" "$evidence_doc" || fail "invalid tagged Twenty source link in ${evidence_doc#"$repo_root/"}"
 done
@@ -256,9 +256,14 @@ for required_ai_setting in \
   '`PORT` | CLIProxyAPI only' \
   '`CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only' \
   '`AI_PROVIDERS` | Server and worker' \
+  '`AI_MODELS_DEFAULT_EXTRA_FAST` | Server and worker' \
   '`AI_MODELS_DEFAULT_FAST` | Server and worker' \
+  '`AI_MODELS_DEFAULT_BALANCED` | Server and worker' \
   '`AI_MODELS_DEFAULT_SMART` | Server and worker' \
-  '`AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker'; do
+  '`AI_MODELS_DEFAULT_EXTRA_SMART` | Server and worker'; do
+if grep -RIn 'AI_MODELS_DEFAULT_RECOMMENDED' "$repo_root/docs" "$repo_root/README.md"; then
+  fail 'AI_MODELS_DEFAULT_RECOMMENDED was removed in Twenty v2.40.0'
+fi
   grep -Fq "$required_ai_setting" "$environment_doc" || fail "missing AI provider setting: $required_ai_setting"
 done
 grep -Fq 'Twenty does not store or send an API key' "$ai_runbook" || fail 'AI runbook must prohibit a Twenty-side API key'
@@ -428,9 +433,9 @@ for required_inbox_contract in \
 done
 grep -Fq 'FORCE_RECONCILE` is unset' "$inbox_runbook" || \
   fail 'email inbox runbook must check force authorization after Redis loss'
-grep -Fq '"twenty-sdk": "2.38.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-sdk": "2.41.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app twenty-sdk pin is not the approved server-family release'
-grep -Fq '"twenty-client-sdk": "2.38.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-client-sdk": "2.41.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app client SDK pin is not the approved server-family release'
 grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
   fail 'email inbox app manifest must define the application explicitly'
