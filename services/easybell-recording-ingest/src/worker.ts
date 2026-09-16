@@ -8,7 +8,7 @@ import { LEASE_MS, type ClaimedJob, type RecordingOutbox } from "./outbox.js";
 import { ProviderError, withRetries } from "./retry.js";
 import type { AudioStorage } from "./storage.js";
 import { renderSummary, type Summarizer } from "./summary.js";
-import { renderTranscript } from "./transcript.js";
+import { renderTranscript, type SpeakerLabels } from "./transcript.js";
 import type { TwentyClient } from "./twenty.js";
 
 const MAX_ATTEMPTS = 12;
@@ -99,7 +99,15 @@ export class RecordingWorker {
         const match = correlateCall(candidates, { durationSeconds: job.durationSeconds, extension: job.extension, uploadedAt: job.createdAt });
         if (!match) throw new ProviderError("call_not_uniquely_correlated", true);
         await withRetries(() => this.options.twenty.markProcessingStatus(match.id, "UPLOADED"), providerRetryOptions);
-        return { ...job, attempt: 0, callEndedAt: match.endedAt, callId: match.id, stage: "TRANSCRIBING" };
+        const customerName = match.person?.name?.firstName?.trim();
+        return {
+          ...job,
+          attempt: 0,
+          callEndedAt: match.endedAt,
+          callId: match.id,
+          ...(customerName ? { customerName } : {}),
+          stage: "TRANSCRIBING",
+        };
       }
       case "TRANSCRIBING":
         if (!job.callId) throw new ProviderError("missing_call_id", false);
@@ -163,9 +171,13 @@ export class RecordingWorker {
           throw new ProviderError("channel_mapping_unavailable", false);
         }
         await withRetries(() => this.options.twenty.markProcessingStatus(job.callId!, "SUMMARIZING"), providerRetryOptions);
-        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex);
+        const speakers = speakerLabels(job);
+        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakers);
         await this.options.outbox.checkpoint(claimed, { ...job, stage: "SUMMARY_IN_FLIGHT" });
-        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v2`);
+        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v2`, {
+          customer: speakers.customer ?? "Klant",
+          employee: speakers.employee ?? "Medewerker",
+        });
         return { ...claimed.job, attempt: 0, stage: "UPDATING_TWENTY", summary };
       }
       case "SUMMARY_IN_FLIGHT":
@@ -174,7 +186,7 @@ export class RecordingWorker {
         if (!job.callId || !job.turns || !job.summary || this.options.config.employeeChannelIndex === undefined) {
           throw new ProviderError("incomplete_job", false);
         }
-        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex);
+        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakerLabels(job));
         await withRetries(
           () => this.options.twenty.complete(job.callId!, transcript, job.summary!, renderSummary(job.summary!)),
           providerRetryOptions,
@@ -228,4 +240,13 @@ const providerRetryOptions = {
 
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+const EMPLOYEE_NAMES: Record<RecordingJob["endpointName"], string> = { dren: "Dren", nand: "Nand" };
+
+function speakerLabels(job: Pick<RecordingJob, "customerName" | "endpointName">): SpeakerLabels {
+  return {
+    employee: EMPLOYEE_NAMES[job.endpointName],
+    ...(job.customerName ? { customer: job.customerName } : {}),
+  };
 }

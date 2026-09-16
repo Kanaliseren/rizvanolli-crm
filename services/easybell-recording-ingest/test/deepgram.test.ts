@@ -10,7 +10,7 @@ const callbackPayload = {
   ] },
 };
 
-test("submits only to Deepgram EU with asynchronous Nova-3 multilingual options", async () => {
+test("submits only to Deepgram EU with asynchronous Nova-3 Dutch options", async () => {
   let requestUrl = "";
   const client = new DeepgramClient({
     apiKey: "test-key",
@@ -25,7 +25,7 @@ test("submits only to Deepgram EU with asynchronous Nova-3 multilingual options"
   assert.equal(url.origin, "https://api.eu.deepgram.com");
   assert.equal(url.pathname, "/v1/listen");
   assert.equal(url.searchParams.get("model"), "nova-3");
-  assert.equal(url.searchParams.get("language"), "multi");
+  assert.equal(url.searchParams.get("language"), "nl");
   assert.equal(url.searchParams.get("multichannel"), "true");
   assert.equal(url.searchParams.get("smart_format"), "true");
   assert.equal(url.searchParams.get("mip_opt_out"), "true");

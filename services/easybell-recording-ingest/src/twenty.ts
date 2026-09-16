@@ -10,6 +10,7 @@ query FindRecordingCallCandidates($filter: CallFilterInput!, $limit: Int!, $last
       node {
         id providerCallKey providerCallId internalExtension durationSeconds
         answeredAt endedAt status matchStatus personId companyId
+        person { name { firstName lastName } }
       }
     }
     pageInfo { hasNextPage endCursor }
@@ -29,6 +30,12 @@ const candidateSchema = z.object({
   id: z.string().uuid(),
   internalExtension: z.string(),
   matchStatus: z.enum(["MATCHED", "NO_MATCH", "AMBIGUOUS", "ANONYMOUS"]),
+  person: z.object({
+    name: z.object({
+      firstName: z.string().nullable().optional(),
+      lastName: z.string().nullable().optional(),
+    }).nullable().optional(),
+  }).nullable().optional(),
   personId: z.string().uuid().nullable(),
   providerCallId: z.string(),
   providerCallKey: z.string(),

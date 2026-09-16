@@ -29,7 +29,7 @@ export class DeepgramClient {
 
   async submit(body: BodyInit, callbackUrl: string): Promise<string> {
     const query = new URLSearchParams({
-      language: "multi",
+      language: "nl",
       model: "nova-3",
       mip_opt_out: "true",
       multichannel: "true",

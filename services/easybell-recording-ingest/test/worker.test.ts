@@ -209,6 +209,7 @@ test("durably marks a summary in flight before making its single model request",
   const summarizing: RecordingJob = {
     ...job,
     callEndedAt: "2026-08-27T10:00:00.000Z",
+    customerName: "Derk",
     stage: "SUMMARIZING",
     turns: [
       { channel: 0, start: 0, end: 0.2, text: "Hallo" },
@@ -264,9 +265,12 @@ test("durably marks a summary in flight before making its single model request",
       sweepExpired: async () => 0,
       upload: async () => { throw new Error("unused"); },
     },
-    summarizer: { summarize: async (_transcript, _endedAt, key) => {
+    summarizer: { summarize: async (transcript, _endedAt, key, speakers) => {
       events.push("model");
       idempotencyKey = key;
+      assert.match(transcript, /^\[00:00:00\] Nand: Hallo$/m);
+      assert.match(transcript, /^\[00:00:00\] Derk: Goedendag$/m);
+      assert.deepEqual(speakers, { customer: "Derk", employee: "Nand" });
       return summary;
     } },
     twenty: {

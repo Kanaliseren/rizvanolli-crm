@@ -15,6 +15,7 @@ export const recordingJobSchema = z.object({
   callId: z.string().uuid().optional(),
   callEndedAt: z.string().datetime({ offset: true }).optional(),
   createdAt: z.string().datetime({ offset: true }),
+  customerName: z.string().min(1).max(120).optional(),
   deepgramDurationSeconds: z.number().positive().max(3_601).optional(),
   deepgramRequestId: z.string().uuid().optional(),
   durationSeconds: z.number().positive().max(3_600),

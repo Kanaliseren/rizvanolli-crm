@@ -91,7 +91,9 @@ test("bounds CLIProxy output and sends a stable advisory request key", async () 
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(valid) } }] }), { status: 200 });
     },
   });
-  await summarizer.summarize("neutral transcript", "2026-08-27T10:00:00.000Z", "opaque:summary:v2");
+  await summarizer.summarize("neutral transcript", "2026-08-27T10:00:00.000Z", "opaque:summary:v2", { customer: "Derk", employee: "Nand" });
   assert.equal(body?.max_completion_tokens, 4_000);
   assert.equal(idempotencyKey, "opaque:summary:v2");
+  const user = (body?.messages as Array<{ role: string; content: string }>).find((m) => m.role === "user");
+  assert.match(user?.content ?? "", /MEDEWERKER_LABEL=Nand\nKLANT_LABEL=Derk\nBEGIN_TRANSCRIPT_DATA/);
 });
