@@ -105,7 +105,7 @@ Google SSO remains disabled. Gmail and Google Calendar connected accounts use th
 | `MESSAGING_GMAIL_PUBSUB_TOPIC` | Fully qualified Google Pub/Sub topic name | No | Topic passed to Gmail `users.watch`, in `projects/<project-id>/topics/<topic-id>` form |
 | `MESSAGING_GMAIL_PUBSUB_VERIFICATION_EMAIL` | Dedicated Pub/Sub push-auth service-account email | No | Required OIDC `email` claim for Gmail webhook delivery |
 
-Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.38.1 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
+Do not set `AUTH_GOOGLE_CALLBACK_URL` or authorize `/auth/google/redirect` in Google Cloud while SSO is disabled. Twenty v2.41.0 requests the Google scopes documented in `docs/google-connection.md`; they include restricted Gmail access. Keep the OAuth client dedicated to this production deployment, use the reviewed redirect URI exactly, and never print or copy the client secret outside Google Cloud and Railway.
 
 Resend system email and Google connected accounts are separate paths. Resend does not sync a mailbox; Gmail replies and sent messages enter Twenty through the connected account's selected Gmail folders and incremental history sync.
 
@@ -118,9 +118,11 @@ The webhook-subscription flag applies to supported messaging and calendar provid
 | `PORT` | CLIProxyAPI only | No | Literal `8317`; tells Railway which private port to probe and route |
 | `CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only | Yes | Seeds the persistent Codex OAuth document without committing it |
 | `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-5.6 Sol model metadata |
-| `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Selects the Low reasoning variant for fast auto-selection |
-| `AI_MODELS_DEFAULT_SMART` | Server and worker | No | Selects the High reasoning variant for smart auto-selection |
-| `AI_MODELS_DEFAULT_RECOMMENDED` | Server and worker | No | Makes all five configured reasoning variants available to workspaces using recommended models |
+| `AI_MODELS_DEFAULT_EXTRA_FAST` | Server and worker | No | Backs the Extra Fast tier with the None reasoning variant |
+| `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Backs the Fast tier with the Low reasoning variant |
+| `AI_MODELS_DEFAULT_BALANCED` | Server and worker | No | Backs the Balanced tier with the Medium reasoning variant |
+| `AI_MODELS_DEFAULT_SMART` | Server and worker | No | Backs the Smart tier with the High reasoning variant |
+| `AI_MODELS_DEFAULT_EXTRA_SMART` | Server and worker | No | Backs the Extra Smart tier with the XHigh reasoning variant |
 
 Do not set `OPENAI_API_KEY` or a CLIProxy API key on the server or worker. The private proxy must have no public domain, and its OAuth state volume must be mounted at `/root/.cli-proxy-api`. See `docs/ai-provider.md`.
 

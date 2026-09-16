@@ -13,7 +13,7 @@ Before deploying Twenty, create an AWS S3 bucket in an EU region with:
 - a dedicated least-privilege IAM identity scoped to this bucket only;
 - access logging or CloudTrail data events appropriate to the data classification.
 
-Railway Buckets are not supported for Twenty v2.38.1. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.38.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly configures the S3 client with `forcePathStyle: true`; Railway Buckets require virtual-hosted-style requests. They also lack the object versioning, lifecycle, and access-audit controls required by this production baseline. Local storage is prohibited because Railway service filesystems are ephemeral.
+Railway Buckets are not supported for Twenty v2.41.0. The tagged [`file-storage-driver.factory.ts`](https://github.com/twentyhq/twenty/blob/twenty/v2.41.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts) explicitly configures the S3 client with `forcePathStyle: true`; Railway Buckets require virtual-hosted-style requests. They also lack the object versioning, lifecycle, and access-audit controls required by this production baseline. Local storage is prohibited because Railway service filesystems are ephemeral.
 
 Use the canonical Twenty value `STORAGE_TYPE=S_3`. For native AWS S3, do not set `STORAGE_S3_ENDPOINT`; the AWS SDK resolves the regional endpoint. That variable is only for a separately reviewed, compatible non-AWS S3 provider.
 
@@ -24,7 +24,7 @@ Provision the reviewed data-service baselines explicitly; a generic `railway add
 | Service | Immutable image | Required storage/runtime setting |
 | --- | --- | --- |
 | PostgreSQL | `ghcr.io/railwayapp-templates/postgres-ssl:16` | Persistent database volume; private SSL connection; Railway pgBackRest PITR |
-| Redis | `redis:7.2.15@sha256:6461ca4ac0c5c9d81d53685c3bf76aa81f464a9de6cf3a97b80a1da8d1bb1de4` | Persistent volume mounted at `/data`; authenticated AOF; `noeviction` policy |
+| Redis | `redis:7.2.16@sha256:74566c6910d13ae61e7ce73ebd3127438a1fe805b309b097c323142719ec8a5b` | Persistent volume mounted at `/data`; authenticated AOF; `noeviction` policy |
 
 The PostgreSQL major tag is a deliberate exception to immutable image pinning. Railway's supported pgBackRest PITR workflow does not support minor-version pins and needs compatible rebuilds/fixes within the selected major. Twenty remains constrained to PostgreSQL major 16; never allow an automatic upgrade to a later major.
 
