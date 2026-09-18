@@ -15,12 +15,12 @@ export interface CallCandidate {
 
 export function correlateCall(
   candidates: readonly CallCandidate[],
-  input: { durationSeconds: number; extension: string; uploadedAt: string },
+  input: { durationSeconds: number; extensions: readonly string[]; uploadedAt: string },
 ): CallCandidate | null {
   const uploadedAtMs = Date.parse(input.uploadedAt);
   const matches = candidates.filter((candidate) => {
     if (
-      candidate.internalExtension !== input.extension ||
+      !input.extensions.includes(candidate.internalExtension) ||
       candidate.status !== "ANSWERED" ||
       candidate.matchStatus !== "MATCHED" ||
       (!candidate.personId && !candidate.companyId) ||

@@ -130,7 +130,7 @@ async function route(
       createdAt: new Date().toISOString(),
       durationSeconds: stored.wav.durationSeconds,
       endpointName: endpoint.name,
-      extension: endpoint.extension,
+      extension: endpoint.extensions[0]!,
       key: stored.key,
       revision: 0,
       stage: "UPLOADED",

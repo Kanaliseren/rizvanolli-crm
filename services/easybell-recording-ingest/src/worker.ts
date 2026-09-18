@@ -92,11 +92,15 @@ export class RecordingWorker {
     const job = claimed.job;
     switch (job.stage) {
       case "UPLOADED": {
+        // Resolve the extension list from live configuration rather than the persisted job so a
+        // retry after widening an employee's extensions can still find the Call.
+        const extensions = this.options.config.endpoints.find((endpoint) => endpoint.name === job.endpointName)?.extensions
+          ?? [job.extension];
         const candidates = await withRetries(
-          () => this.options.twenty.findCandidates({ extension: job.extension, uploadedAt: job.createdAt }),
+          () => this.options.twenty.findCandidates({ extensions, uploadedAt: job.createdAt }),
           providerRetryOptions,
         );
-        const match = correlateCall(candidates, { durationSeconds: job.durationSeconds, extension: job.extension, uploadedAt: job.createdAt });
+        const match = correlateCall(candidates, { durationSeconds: job.durationSeconds, extensions, uploadedAt: job.createdAt });
         if (!match) throw new ProviderError("call_not_uniquely_correlated", true);
         await withRetries(() => this.options.twenty.markProcessingStatus(match.id, "UPLOADED"), providerRetryOptions);
         const customerName = match.person?.name?.firstName?.trim();

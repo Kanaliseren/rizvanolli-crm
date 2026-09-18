@@ -7,7 +7,7 @@ import { MAX_UPLOAD_BYTES } from "../src/wav.js";
 
 const token = "a".repeat(48);
 const endpoint = {
-  extension: "employee-a",
+  extensions: ["employee-a"],
   name: "nand" as const,
   tokenDigest: createHash("sha256").update(token).digest(),
 };

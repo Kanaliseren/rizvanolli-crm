@@ -105,7 +105,7 @@ export class TwentyClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async findCandidates(input: { extension: string; uploadedAt: string }): Promise<CallCandidate[]> {
+  async findCandidates(input: { extensions: readonly string[]; uploadedAt: string }): Promise<CallCandidate[]> {
     const uploadedAt = Date.parse(input.uploadedAt);
     const candidates: CallCandidate[] = [];
     let lastCursor: string | null = null;
@@ -114,7 +114,7 @@ export class TwentyClient {
       const data = await this.graphql(FIND_CALLS, {
         filter: {
           and: [
-            { internalExtension: { eq: input.extension } },
+            { internalExtension: { in: [...input.extensions] } },
             { status: { eq: "ANSWERED" } },
             { endedAt: { gte: new Date(uploadedAt - 2 * 60 * 60_000).toISOString() } },
             { endedAt: { lte: new Date(uploadedAt + 60_000).toISOString() } },

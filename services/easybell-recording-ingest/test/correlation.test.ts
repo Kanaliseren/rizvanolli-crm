@@ -18,7 +18,7 @@ const candidate: CallCandidate = {
 
 const input = {
   durationSeconds: 60,
-  extension: "employee-a",
+  extensions: ["employee-a"],
   uploadedAt: "2026-08-27T10:01:10.000Z",
 };
 
@@ -36,4 +36,13 @@ test("rejects duration, identity, and match-status mismatches", () => {
   assert.equal(correlateCall([{ ...candidate, internalExtension: "other" }], input), null);
   assert.equal(correlateCall([{ ...candidate, matchStatus: "AMBIGUOUS" }], input), null);
   assert.equal(correlateCall([candidate], { ...input, durationSeconds: 30 }), null);
+});
+
+test("accepts any configured extension for the same employee but no other", () => {
+  const inbound = { ...candidate, internalExtension: "employee-a-inbound" };
+  const multi = { ...input, extensions: ["employee-a", "employee-a-inbound"] };
+  assert.equal(correlateCall([inbound], multi)?.id, "call-id");
+  assert.equal(correlateCall([candidate], multi)?.id, "call-id");
+  assert.equal(correlateCall([{ ...candidate, internalExtension: "employee-b" }], multi), null);
+  assert.equal(correlateCall([candidate, inbound], multi), null);
 });

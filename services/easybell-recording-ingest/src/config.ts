@@ -6,17 +6,26 @@ const tokenSchema = z.string().min(43).max(256).refine(
   "upload tokens cannot contain whitespace",
 );
 
+const extensionListSchema = z.string().min(1).max(512).transform((value, context) => {
+  const extensions = [...new Set(value.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0))];
+  if (extensions.length === 0 || extensions.some((entry) => entry.length > 64)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "expected comma-separated extensions of at most 64 characters" });
+    return z.NEVER;
+  }
+  return extensions;
+});
+
 const environmentSchema = z.object({
   CLIPROXY_BASE_URL: z.string().url().default("http://cliproxy.railway.internal:8317/v1"),
   CREATE_FOLLOW_UP_TASKS: z.enum(["true", "false"]).default("false"),
   DEDUPE_PEPPER: tokenSchema,
   DEEPGRAM_API_KEY: z.string().min(1),
   DEEPGRAM_CALLBACK_TOKEN: tokenSchema,
-  DREN_INTERNAL_EXTENSION: z.string().min(1).max(64),
+  DREN_INTERNAL_EXTENSION: extensionListSchema,
   DREN_UPLOAD_TOKEN: tokenSchema,
   DREN_WORKSPACE_MEMBER_ID: z.string().uuid().optional(),
   EMPLOYEE_CHANNEL_INDEX: z.enum(["0", "1"]).optional(),
-  NAND_INTERNAL_EXTENSION: z.string().min(1).max(64),
+  NAND_INTERNAL_EXTENSION: extensionListSchema,
   NAND_UPLOAD_TOKEN: tokenSchema,
   NAND_WORKSPACE_MEMBER_ID: z.string().uuid().optional(),
   PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
@@ -33,7 +42,8 @@ const environmentSchema = z.object({
 });
 
 export interface EndpointIdentity {
-  extension: string;
+  /** Every Twenty `internalExtension` value the AMI connector may store for this employee's calls. */
+  extensions: readonly string[];
   name: "dren" | "nand";
   tokenDigest: Buffer;
   workspaceMemberId?: string;
@@ -94,13 +104,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
     deepgramCallbackToken: value.DEEPGRAM_CALLBACK_TOKEN,
     endpoints: [
       {
-        extension: value.NAND_INTERNAL_EXTENSION,
+        extensions: value.NAND_INTERNAL_EXTENSION,
         name: "nand",
         tokenDigest: digestToken(value.NAND_UPLOAD_TOKEN),
         ...(value.NAND_WORKSPACE_MEMBER_ID ? { workspaceMemberId: value.NAND_WORKSPACE_MEMBER_ID } : {}),
       },
       {
-        extension: value.DREN_INTERNAL_EXTENSION,
+        extensions: value.DREN_INTERNAL_EXTENSION,
         name: "dren",
         tokenDigest: digestToken(value.DREN_UPLOAD_TOKEN),
         ...(value.DREN_WORKSPACE_MEMBER_ID ? { workspaceMemberId: value.DREN_WORKSPACE_MEMBER_ID } : {}),
