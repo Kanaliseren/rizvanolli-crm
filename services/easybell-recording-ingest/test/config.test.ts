@@ -40,3 +40,17 @@ test("allows distinct device tokens to share one AMI extension", () => {
   assert.equal(config.endpoints[1]?.extension, environment.NAND_INTERNAL_EXTENSION);
   assert.notDeepEqual(config.endpoints[0]?.tokenDigest, config.endpoints[1]?.tokenDigest);
 });
+
+test("keeps follow-up Task creation off unless explicitly enabled and maps assignees per endpoint", () => {
+  assert.equal(loadConfig(environment).createFollowUpTasks, false);
+  assert.equal(loadConfig(environment).endpoints[0]?.workspaceMemberId, undefined);
+  const enabled = loadConfig({
+    ...environment,
+    CREATE_FOLLOW_UP_TASKS: "true",
+    NAND_WORKSPACE_MEMBER_ID: "66666666-6666-4666-8666-666666666666",
+  });
+  assert.equal(enabled.createFollowUpTasks, true);
+  assert.equal(enabled.endpoints[0]?.workspaceMemberId, "66666666-6666-4666-8666-666666666666");
+  assert.equal(enabled.endpoints[1]?.workspaceMemberId, undefined);
+  assert.throws(() => loadConfig({ ...environment, NAND_WORKSPACE_MEMBER_ID: "not-a-uuid" }), /Invalid configuration/);
+});

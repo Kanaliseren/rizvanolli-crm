@@ -19,7 +19,7 @@ export class RecordingWorker {
   running = false;
 
   constructor(private readonly options: {
-    config: Pick<Config, "deepgramCallbackToken" | "employeeChannelIndex" | "publicBaseUrl">;
+    config: Pick<Config, "createFollowUpTasks" | "deepgramCallbackToken" | "employeeChannelIndex" | "endpoints" | "publicBaseUrl">;
     deepgram: DeepgramClient;
     outbox: RecordingOutbox;
     storage: AudioStorage;
@@ -105,7 +105,9 @@ export class RecordingWorker {
           attempt: 0,
           callEndedAt: match.endedAt,
           callId: match.id,
+          ...(match.companyId ? { companyId: match.companyId } : {}),
           ...(customerName ? { customerName } : {}),
+          ...(match.personId ? { personId: match.personId } : {}),
           stage: "TRANSCRIBING",
         };
       }
@@ -192,6 +194,19 @@ export class RecordingWorker {
           () => this.options.twenty.complete(job.callId!, transcript, job.summary!, renderSummary(job.summary!), speakers),
           providerRetryOptions,
         );
+        if (this.options.config.createFollowUpTasks) {
+          const assigneeId = this.options.config.endpoints.find((endpoint) => endpoint.name === job.endpointName)?.workspaceMemberId;
+          const created = await withRetries(() => this.options.twenty.createFollowUpTasks({
+            ...(assigneeId ? { assigneeId } : {}),
+            callId: job.callId!,
+            callTitle: job.summary!.title,
+            companyId: job.companyId ?? null,
+            ...(speakers.customer ? { customerName: speakers.customer } : {}),
+            employeeName: speakers.employee ?? "Medewerker",
+            personId: job.personId ?? null,
+          }, job.summary!), providerRetryOptions);
+          this.log({ event: "follow_up_tasks", jobId: id, status: "created", taskCount: created });
+        }
         return { ...job, attempt: 0, stage: "DELETING_AUDIO" };
       }
       case "DELETING_AUDIO":

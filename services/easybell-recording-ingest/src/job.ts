@@ -14,6 +14,7 @@ export const recordingJobSchema = z.object({
   callbackDeadlineAt: z.string().datetime({ offset: true }).optional(),
   callId: z.string().uuid().optional(),
   callEndedAt: z.string().datetime({ offset: true }).optional(),
+  companyId: z.string().uuid().optional(),
   createdAt: z.string().datetime({ offset: true }),
   customerName: z.string().min(1).max(120).optional(),
   deepgramDurationSeconds: z.number().positive().max(3_601).optional(),
@@ -22,6 +23,7 @@ export const recordingJobSchema = z.object({
   endpointName: z.enum(["nand", "dren"]),
   extension: z.string().min(1),
   key: z.string().min(1),
+  personId: z.string().uuid().optional(),
   failureCategory: z.string().min(1).max(100).optional(),
   resumeStage: z.enum([
     "UPLOADED",

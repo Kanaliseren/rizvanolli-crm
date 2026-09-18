@@ -26,6 +26,19 @@ const taxationMarketSchema = z.enum(["RESIDENTIAL", "COMMERCIAL", "RENTAL_STATE"
 const actionOwnerSchema = z.enum(["KLANT", "MEDEWERKER", "ONBEKEND"]);
 const suggestionTargetSchema = z.enum(["COMPANY", "PERSON", "OPPORTUNITY", "UNKNOWN"]);
 const confidenceSchema = z.enum(["HIGH", "MEDIUM", "LOW"]);
+const actionKindSchema = z.enum(["EMAIL", "CALL", "MEETING", "OTHER"]);
+
+export const actionItemSchema = z.object({
+  action: z.string().min(1).max(500),
+  deadline: z.string().datetime({ offset: true }).nullable(),
+  // Summaries persisted before these fields existed remain readable.
+  kind: actionKindSchema.default("OTHER"),
+  owner: actionOwnerSchema,
+  preparation: z.string().min(1).max(3_000).nullable().default(null),
+}).strict();
+
+export type ActionItem = z.infer<typeof actionItemSchema>;
+export type ActionKind = z.infer<typeof actionKindSchema>;
 
 const crmSuggestionSchema = z.object({
   confidence: confidenceSchema,
@@ -36,11 +49,7 @@ const crmSuggestionSchema = z.object({
 }).strict();
 
 export const callSummarySchema = z.object({
-  actiepunten: z.array(z.object({
-    action: z.string().min(1).max(500),
-    deadline: z.string().datetime({ offset: true }).nullable(),
-    owner: actionOwnerSchema,
-  }).strict()).max(5),
+  actiepunten: z.array(actionItemSchema).max(5),
   belangrijksteFeiten: z.array(z.string().min(1).max(500)).max(6),
   dispositionReason: dispositionReasonSchema,
   followUpAt: z.string().datetime({ offset: true }).nullable(),
@@ -96,7 +105,9 @@ const legacyCallSummarySchema = z.object({
 }).strict().transform((summary): CallSummary => ({
   actiepunten: summary.actiepunten.slice(0, 5).map((action) => ({
     ...action,
+    kind: "OTHER" as const,
     owner: action.owner === "KLANT" || action.owner === "MEDEWERKER" ? action.owner : "ONBEKEND",
+    preparation: null,
   })),
   belangrijksteFeiten: summary.belangrijksteFeiten.slice(0, 6),
   dispositionReason: "UNKNOWN",
@@ -125,20 +136,67 @@ const legacyCallSummarySchema = z.object({
 export const persistedCallSummarySchema = z.union([callSummarySchema, legacyCallSummarySchema]);
 
 export function renderNextAction(
-  summary: Pick<CallSummary, "nextAction" | "nextActionOwner">,
+  summary: Pick<CallSummary, "nextAction" | "nextActionOwner"> & Partial<Pick<CallSummary, "actiepunten">>,
   speakers: { customer?: string; employee?: string } = {},
 ): string {
-  if (summary.nextActionOwner === "GEEN") return "Geen vervolgactie afgesproken.";
   const customer = speakers.customer?.trim() || "Klant";
   const employee = speakers.employee?.trim() || "Medewerker";
+  const employeeActions = employeeActionItems(summary.actiepunten ?? []);
+  if (employeeActions.length > 0) {
+    const parts = employeeActions.map((item) => {
+      const action = withoutOwnerPrefix(personalize(item.action, customer, employee), employee);
+      return item.deadline ? `${capitalize(action)} (${formatDutchDate(item.deadline)})` : capitalize(action);
+    });
+    return `${employee}: ${parts.join("; ")}`;
+  }
+  if (summary.nextActionOwner === "GEEN") return "Geen vervolgactie afgesproken.";
   const owner = summary.nextActionOwner === "KLANT" ? customer : employee;
-  const action = summary.nextAction
+  const action = withoutOwnerPrefix(personalize(summary.nextAction, customer, employee), owner);
+  return `${owner}: ${capitalize(action)}`;
+}
+
+/** Employee-owned action items, earliest deadline first and undated items last. */
+export function employeeActionItems(items: readonly ActionItem[]): ActionItem[] {
+  return sortByDeadline(items.filter((item) => item.owner === "MEDEWERKER"));
+}
+
+/** Every explicitly owned action item (employee or customer); unowned items are excluded. */
+export function ownedActionItems(items: readonly ActionItem[]): ActionItem[] {
+  return sortByDeadline(items.filter((item) => item.owner !== "ONBEKEND"));
+}
+
+function sortByDeadline(items: ActionItem[]): ActionItem[] {
+  return items.sort((a, b) => {
+    if (a.deadline === b.deadline) return 0;
+    if (a.deadline === null) return 1;
+    if (b.deadline === null) return -1;
+    return Date.parse(a.deadline) - Date.parse(b.deadline);
+  });
+}
+
+function personalize(text: string, customer: string, employee: string): string {
+  return text
     .replace(/\bde klant\b/giu, customer)
     .replace(/\bklant\b/giu, customer)
     .replace(/\bde medewerker\b/giu, employee)
     .replace(/\bmedewerker\b/giu, employee);
-  const withoutRepeatedOwner = action.replace(new RegExp(`^${escapeRegExp(owner)}\\s+`, "iu"), "");
-  return `${owner}: ${capitalize(withoutRepeatedOwner)}`;
+}
+
+function withoutOwnerPrefix(action: string, owner: string): string {
+  return action.replace(new RegExp(`^${escapeRegExp(owner)}\\s+`, "iu"), "");
+}
+
+const dutchDate = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", timeZone: "Europe/Amsterdam" });
+const dutchDateTime = new Intl.DateTimeFormat("nl-NL", {
+  weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Amsterdam",
+});
+
+export function formatDutchDate(iso: string): string {
+  return dutchDate.format(new Date(iso)).replace(/\.$/, "");
+}
+
+export function formatDutchLongDate(iso: string): string {
+  return dutchDateTime.format(new Date(iso));
 }
 
 function escapeRegExp(value: string): string {
@@ -248,7 +306,10 @@ const SYSTEM_INSTRUCTION = [
   "Classificeer taxationMarkets uitsluitend op expliciete gespreksinhoud als RESIDENTIAL voor woningtaxaties, COMMERCIAL voor zakelijke taxaties en RENTAL_STATE voor woningen in verhuurde staat. Meerdere waarden zijn toegestaan; UNKNOWN staat altijd alleen.",
   "Kies dispositionReason uit ALREADY_SOLVED, NO_PAIN, NO_FIT, BAD_TIMING, WRONG_PERSON, PRICE, EXPLICIT_REJECTION, OTHER of UNKNOWN. Gebruik objection alleen voor een concreet geuit bezwaar.",
   "Verzin geen feiten, eigenaren of deadlines. Gebruik null wanneer geen opvolgdatum is afgesproken.",
-  "Gebruik voor elk actiepunt owner=KLANT of MEDEWERKER bij een expliciete toezegging en anders ONBEKEND. Koppel nextActionOwner volgens dezelfde bron: KLANT, MEDEWERKER of GEEN wanneer niemand iets toezegt.",
+  "Neem elke expliciete toezegging als een eigen actiepunt op; een e-mail sturen en later terugbellen zijn twee actiepunten. Gebruik voor elk actiepunt owner=KLANT of MEDEWERKER bij een expliciete toezegging en anders ONBEKEND. Koppel nextActionOwner volgens dezelfde bron: KLANT, MEDEWERKER of GEEN wanneer niemand iets toezegt.",
+  "Geef elk actiepunt een kind: EMAIL voor een te sturen e-mail, CALL voor een telefoongesprek, MEETING voor een afspraak of demo, anders OTHER.",
+  "Zet een afgesproken moment om naar een deadline op basis van CALL_ENDED_AT in tijdzone Europe/Amsterdam: 'vandaag' wordt dezelfde dag om 17:00, 'volgende week dinsdag of woensdag' wordt de eerstgenoemde dag om 09:00 en het alternatief blijft in de actietekst staan. Laat deadline null wanneer geen moment is genoemd.",
+  "Vul preparation alleen bij actiepunten met owner=MEDEWERKER. Bij kind=EMAIL is preparation een volledige Nederlandse conceptmail met een regel 'Onderwerp:' en daarna de tekst, met aanhef en afsluiting met MEDEWERKER_LABEL, uitsluitend gebaseerd op wat in het gesprek is gezegd. Bij kind=CALL of MEETING is preparation een korte lijst gesprekspunten: wat is afgesproken, wat de klant belangrijk vond, welke vragen nog open staan en wat het doel van het gesprek is. Anders null.",
   "Gebruik in actiepunten en nextAction de concrete MEDEWERKER_LABEL en KLANT_LABEL in plaats van de generieke woorden medewerker en klant wanneer de labels namen zijn.",
   "Een ontbrekend of stil audiokanaal is geen bewijs van instemming, afwijzing of interesse.",
   "Voorgestelde CRM-wijzigingen zijn alleen onderbouwde suggesties met target, field, proposedValue, confidence en een korte geparafraseerde evidence of null. Herhaal taxationSoftware of taxationMarkets daar niet.",
@@ -272,11 +333,13 @@ const summaryJsonSchema = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["action", "owner", "deadline"],
+        required: ["action", "kind", "owner", "deadline", "preparation"],
         properties: {
           action: { type: "string" },
+          kind: { type: "string", enum: actionKindSchema.options },
           owner: { type: "string", enum: actionOwnerSchema.options },
           deadline: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
+          preparation: { anyOf: [{ type: "string" }, { type: "null" }] },
         },
       },
     },
@@ -334,6 +397,13 @@ const marketLabels: Record<CallSummary["taxationMarkets"][number], string> = {
   UNKNOWN: "Onbekend",
 };
 
+export const actionKindLabels: Record<ActionKind, string> = {
+  EMAIL: "E-mail",
+  CALL: "Bellen",
+  MEETING: "Afspraak",
+  OTHER: "Actie",
+};
+
 const reasonLabels: Record<CallSummary["dispositionReason"], string> = {
   ALREADY_SOLVED: "Bestaand proces of product lost dit al op",
   NO_PAIN: "Geen duidelijke pijn of tijdswinst",
@@ -349,8 +419,8 @@ const reasonLabels: Record<CallSummary["dispositionReason"], string> = {
 export function renderSummary(summary: CallSummary): string {
   const actions = summary.actiepunten.length === 0
     ? "Geen."
-    : summary.actiepunten.map(({ action, owner, deadline }) =>
-      `- ${action} — eigenaar: ${owner}; deadline: ${deadline ?? "niet afgesproken"}`,
+    : summary.actiepunten.map(({ action, kind, owner, deadline }) =>
+      `- ${actionKindLabels[kind]}: ${action} — eigenaar: ${owner}; deadline: ${deadline ? formatDutchLongDate(deadline) : "niet afgesproken"}`,
     ).join("\n");
   const software = summary.taxationSoftware.map((value) => softwareLabels[value]);
   if (summary.otherTaxationSoftware.length > 0) software.push(...summary.otherTaxationSoftware);

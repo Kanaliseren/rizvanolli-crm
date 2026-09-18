@@ -8,14 +8,17 @@ const tokenSchema = z.string().min(43).max(256).refine(
 
 const environmentSchema = z.object({
   CLIPROXY_BASE_URL: z.string().url().default("http://cliproxy.railway.internal:8317/v1"),
+  CREATE_FOLLOW_UP_TASKS: z.enum(["true", "false"]).default("false"),
   DEDUPE_PEPPER: tokenSchema,
   DEEPGRAM_API_KEY: z.string().min(1),
   DEEPGRAM_CALLBACK_TOKEN: tokenSchema,
   DREN_INTERNAL_EXTENSION: z.string().min(1).max(64),
   DREN_UPLOAD_TOKEN: tokenSchema,
+  DREN_WORKSPACE_MEMBER_ID: z.string().uuid().optional(),
   EMPLOYEE_CHANNEL_INDEX: z.enum(["0", "1"]).optional(),
   NAND_INTERNAL_EXTENSION: z.string().min(1).max(64),
   NAND_UPLOAD_TOKEN: tokenSchema,
+  NAND_WORKSPACE_MEMBER_ID: z.string().uuid().optional(),
   PORT: z.coerce.number().int().min(1).max(65_535).default(8080),
   PUBLIC_BASE_URL: z.string().url().refine((value) => value.startsWith("https://")),
   RECORDING_S3_ACCESS_KEY_ID: z.string().min(1),
@@ -33,10 +36,12 @@ export interface EndpointIdentity {
   extension: string;
   name: "dren" | "nand";
   tokenDigest: Buffer;
+  workspaceMemberId?: string;
 }
 
 export interface Config {
   cliproxyBaseUrl: string;
+  createFollowUpTasks: boolean;
   dedupePepper: string;
   deepgramApiKey: string;
   deepgramCallbackToken: string;
@@ -83,6 +88,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
   }
   return {
     cliproxyBaseUrl: withoutTrailingSlash(value.CLIPROXY_BASE_URL),
+    createFollowUpTasks: value.CREATE_FOLLOW_UP_TASKS === "true",
     dedupePepper: value.DEDUPE_PEPPER,
     deepgramApiKey: value.DEEPGRAM_API_KEY,
     deepgramCallbackToken: value.DEEPGRAM_CALLBACK_TOKEN,
@@ -91,11 +97,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): Config
         extension: value.NAND_INTERNAL_EXTENSION,
         name: "nand",
         tokenDigest: digestToken(value.NAND_UPLOAD_TOKEN),
+        ...(value.NAND_WORKSPACE_MEMBER_ID ? { workspaceMemberId: value.NAND_WORKSPACE_MEMBER_ID } : {}),
       },
       {
         extension: value.DREN_INTERNAL_EXTENSION,
         name: "dren",
         tokenDigest: digestToken(value.DREN_UPLOAD_TOKEN),
+        ...(value.DREN_WORKSPACE_MEMBER_ID ? { workspaceMemberId: value.DREN_WORKSPACE_MEMBER_ID } : {}),
       },
     ],
     port: value.PORT,

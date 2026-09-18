@@ -22,8 +22,10 @@ test("deletes the exact audio version before completing the job", async () => {
   const events: string[] = [];
   const worker = new RecordingWorker({
     config: {
+      createFollowUpTasks: false,
       deepgramCallbackToken: "callback",
       employeeChannelIndex: 0,
+      endpoints: [],
       publicBaseUrl: "https://recordings.example.invalid",
     },
     deepgram: { submit: async () => { throw new Error("unused"); } },
@@ -64,8 +66,10 @@ test("waits for an asynchronous callback after an unconfirmed Deepgram submit", 
   const submitting: RecordingJob = { ...job, stage: "TRANSCRIPTION_SUBMITTING" };
   const worker = new RecordingWorker({
     config: {
+      createFollowUpTasks: false,
       deepgramCallbackToken: "callback",
       employeeChannelIndex: undefined,
+      endpoints: [],
       publicBaseUrl: "https://recordings.example.invalid",
     },
     deepgram: { submit: async (_body, callback) => {
@@ -119,8 +123,10 @@ test("bounds callback-wait replays instead of resetting their attempt count", as
   };
   const worker = new RecordingWorker({
     config: {
+      createFollowUpTasks: false,
       deepgramCallbackToken: "callback",
       employeeChannelIndex: undefined,
+      endpoints: [],
       publicBaseUrl: "https://recordings.example.invalid",
     },
     deepgram: { submit: async () => { throw new Error("unused"); } },
@@ -163,8 +169,10 @@ test("never automatically replays a summary after its durable in-flight checkpoi
   const inFlight: RecordingJob = { ...job, stage: "SUMMARY_IN_FLIGHT" };
   const worker = new RecordingWorker({
     config: {
+      createFollowUpTasks: false,
       deepgramCallbackToken: "callback",
       employeeChannelIndex: 0,
+      endpoints: [],
       publicBaseUrl: "https://recordings.example.invalid",
     },
     deepgram: { submit: async () => { throw new Error("unused"); } },
@@ -235,8 +243,10 @@ test("durably marks a summary in flight before making its single model request",
   };
   const worker = new RecordingWorker({
     config: {
+      createFollowUpTasks: false,
       deepgramCallbackToken: "callback",
       employeeChannelIndex: 0,
+      endpoints: [],
       publicBaseUrl: "https://recordings.example.invalid",
     },
     deepgram: { submit: async () => { throw new Error("unused"); } },
@@ -283,4 +293,82 @@ test("durably marks a summary in flight before making its single model request",
   await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
   assert.deepEqual(events, ["checkpoint:SUMMARY_IN_FLIGHT", "model", "save:UPDATING_TWENTY"]);
   assert.equal(idempotencyKey, `${"a".repeat(64)}:summary:v2`);
+});
+
+test("creates follow-up Tasks after completing the Call when the flag is enabled", async () => {
+  const events: string[] = [];
+  const updating: RecordingJob = {
+    ...job,
+    callEndedAt: "2026-08-27T10:00:00.000Z",
+    companyId: "33333333-3333-4333-8333-333333333333",
+    customerName: "Emiel",
+    personId: "22222222-2222-4222-8222-222222222222",
+    stage: "UPDATING_TWENTY",
+    summary: {
+      actiepunten: [{ action: "Nand stuurt informatie", deadline: null, kind: "EMAIL", owner: "MEDEWERKER", preparation: null }],
+      belangrijksteFeiten: [],
+      dispositionReason: "UNKNOWN",
+      followUpAt: null,
+      language: "DUTCH",
+      nextAction: "Nand stuurt informatie",
+      nextActionOwner: "MEDEWERKER",
+      objection: null,
+      otherTaxationSoftware: [],
+      outcome: "FOLLOW_UP_NEEDED",
+      samenvatting: "Kort gesprek.",
+      taxationMarkets: ["UNKNOWN"],
+      taxationSoftware: ["UNKNOWN"],
+      title: "Informatie per e-mail",
+      voorgesteldeCrmWijzigingen: [],
+    },
+    turns: [{ channel: 0, start: 0, end: 0.2, text: "Hallo" }],
+  };
+  const worker = new RecordingWorker({
+    config: {
+      createFollowUpTasks: true,
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: 0,
+      endpoints: [{ extension: "employee-a", name: "nand", tokenDigest: Buffer.alloc(0), workspaceMemberId: "66666666-6666-4666-8666-666666666666" }],
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: async () => { throw new Error("unused"); } },
+    outbox: {
+      acceptTranscript: async () => "ACCEPTED",
+      assertReady: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: updating, leaseOwner }),
+      complete: async () => undefined,
+      durableWrite: async () => undefined,
+      enqueue: async (id) => ({ id, status: "QUEUED" as const }),
+      fail: async () => undefined,
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      retryFailed: async () => undefined,
+      save: async (_claimed, next) => { events.push(`save:${next.stage}`); },
+    },
+    storage: {
+      assertVersioningEnabled: async () => undefined,
+      deleteExact: async () => undefined,
+      getBody: async () => { throw new Error("unused"); },
+      sweepExpired: async () => 0,
+      upload: async () => { throw new Error("unused"); },
+    },
+    summarizer: { summarize: async () => { throw new Error("unused"); } },
+    twenty: {
+      complete: async () => { events.push("complete"); },
+      createFollowUpTasks: async (context) => {
+        events.push(`tasks:${context.assigneeId}:${context.personId}:${context.companyId}:${context.customerName}`);
+        return 1;
+      },
+      findCandidates: async () => [],
+      markProcessingStatus: async () => undefined,
+      storeNeutralTranscript: async () => undefined,
+    },
+  });
+  await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
+  assert.deepEqual(events, [
+    "complete",
+    "tasks:66666666-6666-4666-8666-666666666666:22222222-2222-4222-8222-222222222222:33333333-3333-4333-8333-333333333333:Emiel",
+    "save:DELETING_AUDIO",
+  ]);
 });
