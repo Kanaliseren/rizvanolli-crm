@@ -34,7 +34,7 @@ test("queries conservative existing-Call metadata and never exposes a create ope
     },
   });
   const candidates = await client.findCandidates({
-    extension: "employee-a",
+    extensions: ["employee-a", "employee-a-inbound"],
     uploadedAt: "2026-08-27T10:01:10.000Z",
   });
   assert.equal(candidates.length, 1);
@@ -48,6 +48,8 @@ test("queries conservative existing-Call metadata and never exposes a create ope
     .filter((condition) => condition.endedAt)
     .map((condition) => Object.keys(condition.endedAt ?? {}));
   assert.deepEqual(endedAtOperators, [["gte"], ["lte"]]);
+  const extensionCondition = filter.and.find((condition) => condition.internalExtension);
+  assert.deepEqual(extensionCondition?.internalExtension, { in: ["employee-a", "employee-a-inbound"] });
 });
 
 test("completes only the existing Call with the reviewed structured fields", async () => {
@@ -141,7 +143,7 @@ test("paginates the entire candidate window before correlation can decide", asyn
         : response({ calls: { edges: [{ node: { ...node, id: "22222222-2222-4222-8222-222222222222" } }], pageInfo: { hasNextPage: false, endCursor: null } } });
     },
   });
-  const candidates = await client.findCandidates({ extension: "employee-a", uploadedAt: "2026-08-27T10:01:10.000Z" });
+  const candidates = await client.findCandidates({ extensions: ["employee-a"], uploadedAt: "2026-08-27T10:01:10.000Z" });
   assert.equal(candidates.length, 2);
   assert.equal(page, 2);
 });

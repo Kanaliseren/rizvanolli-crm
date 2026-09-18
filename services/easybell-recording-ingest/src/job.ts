@@ -21,6 +21,7 @@ export const recordingJobSchema = z.object({
   deepgramRequestId: z.string().uuid().optional(),
   durationSeconds: z.number().positive().max(3_600),
   endpointName: z.enum(["nand", "dren"]),
+  /** First configured extension at upload time; correlation uses the live endpoint extension list. */
   extension: z.string().min(1),
   key: z.string().min(1),
   personId: z.string().uuid().optional(),

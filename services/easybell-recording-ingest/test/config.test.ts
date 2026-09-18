@@ -36,8 +36,8 @@ test("requires distinct high-entropy upload tokens", () => {
 test("allows distinct device tokens to share one AMI extension", () => {
   const config = loadConfig({ ...environment, DREN_INTERNAL_EXTENSION: environment.NAND_INTERNAL_EXTENSION });
 
-  assert.equal(config.endpoints[0]?.extension, environment.NAND_INTERNAL_EXTENSION);
-  assert.equal(config.endpoints[1]?.extension, environment.NAND_INTERNAL_EXTENSION);
+  assert.deepEqual(config.endpoints[0]?.extensions, [environment.NAND_INTERNAL_EXTENSION]);
+  assert.deepEqual(config.endpoints[1]?.extensions, [environment.NAND_INTERNAL_EXTENSION]);
   assert.notDeepEqual(config.endpoints[0]?.tokenDigest, config.endpoints[1]?.tokenDigest);
 });
 
@@ -53,4 +53,12 @@ test("keeps follow-up Task creation off unless explicitly enabled and maps assig
   assert.equal(enabled.endpoints[0]?.workspaceMemberId, "66666666-6666-4666-8666-666666666666");
   assert.equal(enabled.endpoints[1]?.workspaceMemberId, undefined);
   assert.throws(() => loadConfig({ ...environment, NAND_WORKSPACE_MEMBER_ID: "not-a-uuid" }), /Invalid configuration/);
+});
+
+test("accepts a comma-separated extension list per employee", () => {
+  const config = loadConfig({ ...environment, NAND_INTERNAL_EXTENSION: " Shared outbound line , Extension 1,Extension 1, " });
+  assert.deepEqual(config.endpoints[0]?.extensions, ["Shared outbound line", "Extension 1"]);
+  assert.deepEqual(config.endpoints[1]?.extensions, ["employee-b"]);
+  assert.throws(() => loadConfig({ ...environment, NAND_INTERNAL_EXTENSION: " , " }), /Invalid configuration/);
+  assert.throws(() => loadConfig({ ...environment, DREN_INTERNAL_EXTENSION: "x".repeat(65) }), /Invalid configuration/);
 });
