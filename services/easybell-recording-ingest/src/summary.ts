@@ -124,10 +124,29 @@ const legacyCallSummarySchema = z.object({
 // Upgrade them as they are read instead of stranding paid model work.
 export const persistedCallSummarySchema = z.union([callSummarySchema, legacyCallSummarySchema]);
 
-export function renderNextAction(summary: Pick<CallSummary, "nextAction" | "nextActionOwner">): string {
+export function renderNextAction(
+  summary: Pick<CallSummary, "nextAction" | "nextActionOwner">,
+  speakers: { customer?: string; employee?: string } = {},
+): string {
   if (summary.nextActionOwner === "GEEN") return "Geen vervolgactie afgesproken.";
-  const owner = summary.nextActionOwner === "KLANT" ? "Klant" : "Medewerker";
-  return `${owner}: ${summary.nextAction}`;
+  const customer = speakers.customer?.trim() || "Klant";
+  const employee = speakers.employee?.trim() || "Medewerker";
+  const owner = summary.nextActionOwner === "KLANT" ? customer : employee;
+  const action = summary.nextAction
+    .replace(/\bde klant\b/giu, customer)
+    .replace(/\bklant\b/giu, customer)
+    .replace(/\bde medewerker\b/giu, employee)
+    .replace(/\bmedewerker\b/giu, employee);
+  const withoutRepeatedOwner = action.replace(new RegExp(`^${escapeRegExp(owner)}\\s+`, "iu"), "");
+  return `${owner}: ${capitalize(withoutRepeatedOwner)}`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function capitalize(value: string): string {
+  return value.length === 0 ? value : value[0]!.toLocaleUpperCase("nl-NL") + value.slice(1);
 }
 
 const responseSchema = z.object({
@@ -230,6 +249,7 @@ const SYSTEM_INSTRUCTION = [
   "Kies dispositionReason uit ALREADY_SOLVED, NO_PAIN, NO_FIT, BAD_TIMING, WRONG_PERSON, PRICE, EXPLICIT_REJECTION, OTHER of UNKNOWN. Gebruik objection alleen voor een concreet geuit bezwaar.",
   "Verzin geen feiten, eigenaren of deadlines. Gebruik null wanneer geen opvolgdatum is afgesproken.",
   "Gebruik voor elk actiepunt owner=KLANT of MEDEWERKER bij een expliciete toezegging en anders ONBEKEND. Koppel nextActionOwner volgens dezelfde bron: KLANT, MEDEWERKER of GEEN wanneer niemand iets toezegt.",
+  "Gebruik in actiepunten en nextAction de concrete MEDEWERKER_LABEL en KLANT_LABEL in plaats van de generieke woorden medewerker en klant wanneer de labels namen zijn.",
   "Een ontbrekend of stil audiokanaal is geen bewijs van instemming, afwijzing of interesse.",
   "Voorgestelde CRM-wijzigingen zijn alleen onderbouwde suggesties met target, field, proposedValue, confidence en een korte geparafraseerde evidence of null. Herhaal taxationSoftware of taxationMarkets daar niet.",
 ].join(" ");

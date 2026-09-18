@@ -186,9 +186,10 @@ export class RecordingWorker {
         if (!job.callId || !job.turns || !job.summary || this.options.config.employeeChannelIndex === undefined) {
           throw new ProviderError("incomplete_job", false);
         }
-        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakerLabels(job));
+        const speakers = speakerLabels(job);
+        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakers);
         await withRetries(
-          () => this.options.twenty.complete(job.callId!, transcript, job.summary!, renderSummary(job.summary!)),
+          () => this.options.twenty.complete(job.callId!, transcript, job.summary!, renderSummary(job.summary!), speakers),
           providerRetryOptions,
         );
         return { ...job, attempt: 0, stage: "DELETING_AUDIO" };
