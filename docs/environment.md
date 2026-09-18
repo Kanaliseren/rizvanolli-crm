@@ -179,7 +179,10 @@ This is the sole new public ingress. Keep its upload path fixed and put the per-
 | `DEEPGRAM_API_KEY` | Dedicated Deepgram project key | Yes | EU Nova-3 prerecorded transcription only |
 | `CLIPROXY_BASE_URL` | Literal `http://cliproxy.railway.internal:8317/v1` | No | Private keyless GPT-5.6 Sol Medium route |
 | `TWENTY_BASE_URL` | Literal `https://crm.rizvanolli.com` | No | Self-hosted Twenty GraphQL origin |
-| `TWENTY_API_KEY` | Dedicated least-privilege recording key | Yes | Read Calls/Person/Company and update Calls only; no create, delete, metadata, Task, Person, or Company writes |
+| `TWENTY_API_KEY` | Dedicated least-privilege recording key | Yes | Read Calls/Person/Company and update Calls; with `CREATE_FOLLOW_UP_TASKS=true` also read Task Targets and create Tasks and Task Targets; no delete, metadata, Person, or Company writes |
+| `CREATE_FOLLOW_UP_TASKS` | Initially unset (`false`); literal `true` after the recording role gains Task create rights | No | Creates one linked Twenty Task per employee-owned action item after each completed Call |
+| `NAND_WORKSPACE_MEMBER_ID` | Nand's Twenty workspace member UUID | No | Assigns Tasks created from Nand's uploads; unassigned when omitted |
+| `DREN_WORKSPACE_MEMBER_ID` | Dren's Twenty workspace member UUID | No | Assigns Tasks created from Dren's uploads; unassigned when omitted |
 
 The two upload tokens, callback signing key, dedupe pepper, extensions, Deepgram key, S3 keypair, Twenty key, and Redis URL are sealed. All three token/key values must be distinct. Deepgram receives only a per-job HMAC callback signature, never the reusable signing key. The S3 principal is limited to the dedicated prefix and exact-version get/put/delete/list operations; the lifecycle expires current versions after six days and noncurrent versions after one more day, while the service exact-version sweep starts at 6.5 days and fails readiness on error. The service never receives CLIProxy OAuth material or a CLIProxy API key. See `docs/easybell-recording-ingest.md`.
 

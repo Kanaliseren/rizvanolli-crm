@@ -1,6 +1,13 @@
 import { z } from "zod";
 import type { CallCandidate } from "./correlation.js";
-import { renderNextAction, type CallSummary } from "./summary.js";
+import {
+  actionKindLabels,
+  formatDutchLongDate,
+  ownedActionItems,
+  renderNextAction,
+  type ActionItem,
+  type CallSummary,
+} from "./summary.js";
 import type { SpeakerLabels } from "./transcript.js";
 import { ProviderError } from "./retry.js";
 
@@ -21,6 +28,23 @@ query FindRecordingCallCandidates($filter: CallFilterInput!, $limit: Int!, $last
 const UPDATE_CALL = `
 mutation UpdateRecordingCall($id: UUID!, $input: CallUpdateInput!) {
   updateCall(id: $id, data: $input) { id }
+}`;
+
+const FIND_TASK_TARGETS = `
+query FindRecordingCallTaskTargets($callId: UUID!) {
+  taskTargets(filter: { targetCallId: { eq: $callId } }, first: 1) {
+    edges { node { id } }
+  }
+}`;
+
+const CREATE_TASK = `
+mutation CreateRecordingFollowUpTask($input: TaskCreateInput!) {
+  createTask(data: $input) { id }
+}`;
+
+const CREATE_TASK_TARGET = `
+mutation CreateRecordingFollowUpTaskTarget($input: TaskTargetCreateInput!) {
+  createTaskTarget(data: $input) { id }
 }`;
 
 const candidateSchema = z.object({
@@ -51,6 +75,21 @@ const callsResponseSchema = z.object({
 });
 
 const mutationResponseSchema = z.object({ updateCall: z.object({ id: z.string().uuid() }) });
+const taskTargetsResponseSchema = z.object({
+  taskTargets: z.object({ edges: z.array(z.object({ node: z.object({ id: z.string().uuid() }) })) }),
+});
+const createTaskResponseSchema = z.object({ createTask: z.object({ id: z.string().uuid() }) });
+const createTaskTargetResponseSchema = z.object({ createTaskTarget: z.object({ id: z.string().uuid() }) });
+
+export interface FollowUpTaskContext {
+  assigneeId?: string;
+  callId: string;
+  callTitle: string;
+  companyId: string | null;
+  customerName?: string;
+  employeeName: string;
+  personId: string | null;
+}
 
 export interface TwentyClientOptions {
   apiKey: string;
@@ -123,6 +162,44 @@ export class TwentyClient {
     });
   }
 
+  /**
+   * Creates one Task per explicitly owned action item and links each Task to the Call,
+   * Person, and Company. Employee items become the employee's own to-do; customer items
+   * become a "check whether this happened" Task for the employee. Returns the number of
+   * Tasks created. Skips entirely when the Call already has any Task target so retries
+   * never duplicate work.
+   */
+  async createFollowUpTasks(context: FollowUpTaskContext, summary: CallSummary): Promise<number> {
+    const items = ownedActionItems(summary.actiepunten);
+    if (items.length === 0) return 0;
+    const existing = taskTargetsResponseSchema.safeParse(await this.graphql(FIND_TASK_TARGETS, { callId: context.callId }));
+    if (!existing.success) throw new ProviderError("twenty_invalid_task_targets", true);
+    if (existing.data.taskTargets.edges.length > 0) return 0;
+    for (const item of items) {
+      const created = createTaskResponseSchema.safeParse(await this.graphql(CREATE_TASK, {
+        input: {
+          ...(context.assigneeId ? { assigneeId: context.assigneeId } : {}),
+          bodyV2: { markdown: renderTaskBody(item, context) },
+          dueAt: item.deadline,
+          status: "TODO",
+          title: renderTaskTitle(item, context),
+        },
+      }));
+      if (!created.success) throw new ProviderError("twenty_invalid_task_mutation", true);
+      const taskId = created.data.createTask.id;
+      const targets: Record<string, string>[] = [{ targetCallId: context.callId }];
+      if (context.personId) targets.push({ targetPersonId: context.personId });
+      if (context.companyId) targets.push({ targetCompanyId: context.companyId });
+      for (const target of targets) {
+        const linked = createTaskTargetResponseSchema.safeParse(
+          await this.graphql(CREATE_TASK_TARGET, { input: { taskId, ...target } }),
+        );
+        if (!linked.success) throw new ProviderError("twenty_invalid_task_target_mutation", true);
+      }
+    }
+    return items.length;
+  }
+
   private async update(id: string, input: Record<string, unknown>): Promise<void> {
     const data = await this.graphql(UPDATE_CALL, { id, input });
     if (!mutationResponseSchema.safeParse(data).success) {
@@ -175,6 +252,30 @@ export class TwentyClient {
     if (envelope.data.data === undefined) throw new ProviderError("twenty_invalid_response", true);
     return envelope.data.data;
   }
+}
+
+export function renderTaskTitle(item: ActionItem, context: Pick<FollowUpTaskContext, "customerName">): string {
+  const who = context.customerName ? ` (${context.customerName})` : "";
+  const label = item.owner === "KLANT" ? "Controleren" : actionKindLabels[item.kind];
+  return `${label}${who}: ${item.action}`.slice(0, 200);
+}
+
+export function renderTaskBody(item: ActionItem, context: Pick<FollowUpTaskContext, "callTitle" | "employeeName">): string {
+  const deadline = item.deadline ? `Deadline: ${formatDutchLongDate(item.deadline)}.` : "Geen deadline afgesproken.";
+  const sections = item.owner === "KLANT"
+    ? [
+      "## Toezegging van de klant",
+      `${item.action}\n\n${deadline}\n\nControleer of dit is gebeurd en volg zo nodig op.`,
+    ]
+    : ["## Afgesproken", `${item.action}\n\n${deadline}`];
+  if (item.preparation && item.owner === "MEDEWERKER") {
+    sections.push(item.kind === "EMAIL" ? "## Conceptmail" : "## Gespreksnotities", item.preparation);
+  }
+  sections.push(
+    "## Bron",
+    `Automatisch aangemaakt uit het opgenomen gesprek "${context.callTitle}" van ${context.employeeName}. Transcript en samenvatting staan op de gekoppelde Call.`,
+  );
+  return sections.join("\n\n");
 }
 
 export type ProcessingStatus = "UPLOADED" | "TRANSCRIBING" | "SUMMARIZING" | "COMPLETE" | "FAILED";

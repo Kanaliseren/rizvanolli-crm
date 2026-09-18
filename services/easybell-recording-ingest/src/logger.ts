@@ -9,6 +9,7 @@ const allowedFields = new Set([
   "provider",
   "stage",
   "status",
+  "taskCount",
   "transcriptionLatencyMs",
 ]);
 
