@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   callSummarySchema,
   persistedCallSummarySchema,
+  renderNextAction,
   renderSummary,
   Summarizer,
 } from "../src/summary.js";
@@ -57,6 +58,23 @@ test("requires explicit next-action ownership", () => {
 
   const { nextActionOwner: _owner, ...ownerless } = valid;
   assert.equal(callSummarySchema.safeParse(ownerless).success, false);
+});
+
+test("renders concrete speaker names in next actions", () => {
+  assert.equal(
+    renderNextAction(
+      { nextAction: "De klant belt vanmiddag zelf terug", nextActionOwner: "KLANT" },
+      { customer: "Joost", employee: "Nand" },
+    ),
+    "Joost: Belt vanmiddag zelf terug",
+  );
+  assert.equal(
+    renderNextAction(
+      { nextAction: "De medewerker belt de klant morgen", nextActionOwner: "MEDEWERKER" },
+      { customer: "Joost", employee: "Nand" },
+    ),
+    "Nand: Belt Joost morgen",
+  );
 });
 
 test("upgrades a persisted pre-title summary without losing the completed job", () => {

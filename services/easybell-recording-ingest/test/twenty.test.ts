@@ -77,14 +77,17 @@ test("completes only the existing Call with the reviewed structured fields", asy
     title: "Bevestiging van de vervolgstap",
     voorgesteldeCrmWijzigingen: [],
   };
-  await client.complete(uuid, "labelled transcript", summary, "rendered summary");
+  await client.complete(uuid, "labelled transcript", summary, "rendered summary", {
+    customer: "Derk",
+    employee: "Nand",
+  });
   assert.ok(request);
   const input = request.variables.input as Record<string, unknown>;
   assert.deepEqual(input, {
     followUpAt: null,
     language: "DUTCH",
     name: "Bevestiging van de vervolgstap",
-    nextAction: "Klant: Stuurt de bevestiging per e-mail.",
+    nextAction: "Derk: Stuurt de bevestiging per e-mail.",
     outcome: "FOLLOW_UP_NEEDED",
     processingStatus: "COMPLETE",
     summary: { markdown: "rendered summary" },

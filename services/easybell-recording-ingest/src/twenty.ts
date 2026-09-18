@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CallCandidate } from "./correlation.js";
 import { renderNextAction, type CallSummary } from "./summary.js";
+import type { SpeakerLabels } from "./transcript.js";
 import { ProviderError } from "./retry.js";
 
 const FIND_CALLS = `
@@ -103,12 +104,18 @@ export class TwentyClient {
     await this.update(id, { processingStatus: "TRANSCRIBING", transcript: { markdown: transcript } });
   }
 
-  async complete(id: string, transcript: string, summary: CallSummary, renderedSummary: string): Promise<void> {
+  async complete(
+    id: string,
+    transcript: string,
+    summary: CallSummary,
+    renderedSummary: string,
+    speakers: SpeakerLabels = {},
+  ): Promise<void> {
     await this.update(id, {
       followUpAt: summary.followUpAt,
       language: summary.language,
       name: summary.title,
-      nextAction: renderNextAction(summary),
+      nextAction: renderNextAction(summary, speakers),
       outcome: summary.outcome,
       processingStatus: "COMPLETE",
       summary: { markdown: renderedSummary },
