@@ -8,6 +8,7 @@ This deployment deliberately lives outside the Vlair application repository. It 
 
 - Twenty `v2.41.0`, pinned by immutable multi-architecture image digest, with a fail-closed runtime overlay that applies the connected Gmail account's Workspace signature
 - Railway project `rizvanolli-crm` (`51e37e1d-073f-4c09-af95-ff24b682d4d6`)
+- Railway CLI and MCP link is pinned via `.claude/settings.json` (`RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID`), so agent sessions in any worktree resolve `production` without `railway link`. Set `RAILWAY_SERVICE_ID` per command when a service is required.
 - Amsterdam region (`europe-west4-drams3a`)
 - Public Twenty server and Easybell recording ingress; private worker, connectors, email bridge, CLIProxyAPI, PostgreSQL, Redis, and S3
 - One workspace; `IS_MULTIWORKSPACE_ENABLED=false`
