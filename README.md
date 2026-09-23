@@ -33,7 +33,7 @@ Railway Buckets are **not compatible** with Twenty v2.41.0. The tagged [`file-st
 - [`docs/upgrades.md`](docs/upgrades.md): coordinated image upgrade procedure
 - [`docs/email-delivery.md`](docs/email-delivery.md): system-email retry, recovery, rotation, and rollback runbook
 - [`docs/google-connection.md`](docs/google-connection.md): Gmail and Google Calendar OAuth rollout, verification, and rollback runbook
-- [`docs/ai-provider.md`](docs/ai-provider.md): private GPT-5.6 Sol provider rollout, rotation, and rollback runbook
+- [`docs/ai-provider.md`](docs/ai-provider.md): private GPT-6 Sol provider rollout, rotation, and rollback runbook
 - [`docs/easybell-call-connector.md`](docs/easybell-call-connector.md): Easybell AMI rollout, probe, and rollback runbook
 - [`docs/easybell-recording-ingest.md`](docs/easybell-recording-ingest.md): Easybell iOS recording rollout, retention, correlation, and live-test runbook
 - [`docs/easybell-recording-research.md`](docs/easybell-recording-research.md): first-party Easybell capability research
