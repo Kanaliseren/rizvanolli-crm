@@ -19,11 +19,10 @@ export function correlateCall(
 ): CallCandidate | null {
   const uploadedAtMs = Date.parse(input.uploadedAt);
   const matches = candidates.filter((candidate) => {
+    // The recording only needs a unique Call; its contact can be linked later.
     if (
       !input.extensions.includes(candidate.internalExtension) ||
       candidate.status !== "ANSWERED" ||
-      candidate.matchStatus !== "MATCHED" ||
-      (!candidate.personId && !candidate.companyId) ||
       !candidate.providerCallId ||
       !candidate.providerCallKey
     ) return false;
