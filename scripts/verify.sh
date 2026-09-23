@@ -399,7 +399,7 @@ for required_recording_contract in \
   '/easybell/recordings?token=…' \
   'https://api.eu.deepgram.com/v1/listen' \
   'http://cliproxy.railway.internal:8317/v1' \
-  'gpt-6-sol-medium' \
+  'gpt-6-sol' \
   'AWAITING_CHANNEL_MAPPING' \
   'per-job HMAC signature' \
   'SUMMARY_IN_FLIGHT' \

@@ -144,7 +144,8 @@ test("bounds CLIProxy output and sends a stable advisory request key", async () 
     },
   });
   await summarizer.summarize("neutral transcript", "2026-08-27T10:00:00.000Z", "opaque:summary:v2", { customer: "Derk", employee: "Nand" });
-  assert.equal(body?.model, "gpt-6-sol-medium");
+  assert.equal(body?.model, "gpt-6-sol");
+  assert.equal(body?.reasoning_effort, "medium");
   assert.equal(body?.max_completion_tokens, 4_000);
   assert.equal(idempotencyKey, "opaque:summary:v2");
   const user = (body?.messages as Array<{ role: string; content: string }>).find((m) => m.role === "user");

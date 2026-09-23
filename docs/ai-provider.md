@@ -94,7 +94,7 @@ The `authType` marker is required because Twenty v2.41.0 does not register a bas
 1. Deploy the pinned CLIProxyAPI image and config first. Keep its five GPT-5.6 Sol aliases during the transition so the old Twenty deployments and recording ingest continue to work. Confirm `/v1/models` lists both sets of aliases.
 2. From the production server, send a synthetic GPT-6 Sol request with a required function at Medium effort. Require a `tool_calls` response before changing Twenty's tier variables. This verifies the private gateway's Chat Completions to Codex translation; direct OpenAI Chat Completions has different tool restrictions at non-None effort.
 3. Update `AI_PROVIDERS` and all five `AI_MODELS_DEFAULT_*` variables identically on the Twenty server and worker. Wait for both new deployments to reach `SUCCESS`, then verify every tier in Settings → AI → Models and a harmless read-only CRM tool call.
-4. Deploy recording ingest with `gpt-6-sol-medium` only after that alias is available. Verify its `/readyz` and one synthetic structured summary, without submitting a real recording.
+4. Recording ingest uses the upstream `gpt-6-sol` ID with explicit Medium reasoning, so it can deploy before or after the proxy aliases. Verify its `/readyz` and one synthetic structured summary, without submitting a real recording.
 
 If the new model fails, restore the previous `AI_PROVIDERS` and five tier variable values on both Twenty services and redeploy the previous recording-ingest commit. The GPT-5.6 Sol aliases remain on CLIProxyAPI for this rollback. Do not rotate or remove the OAuth volume.
 
