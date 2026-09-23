@@ -117,12 +117,13 @@ inbox_connector_images="$(awk '$1 == "FROM" { print $2 }' "$inbox_connector_dock
 [[ "$inbox_connector_images" == "$expected_node_image" ]] || fail 'email inbox connector image is not the approved pinned release'
 grep -Fq 'CMD ["node", "dist/index.js"]' "$inbox_connector_dockerfile" || fail 'email inbox connector command is not explicit'
 
-expected_cliproxy_image='eceasy/cli-proxy-api:v7.3.5@sha256:5b242cde0af975ab21613a763a1fadfe6a87451cd4187cd665aa0447cdb70a09'
+expected_cliproxy_image='eceasy/cli-proxy-api:v7.3.15@sha256:86032129fa65496428752ec6e5c7480f07fde137160b728cd850cc65e9eaa391'
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
 [[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
 grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
 for reasoning_effort in none low medium high xhigh; do
-  grep -Fq "alias: \"gpt-5.6-sol-$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort model alias"
+  grep -Fq "alias: \"gpt-6-sol-$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort model alias"
+  grep -Fq "alias: \"gpt-5.6-sol-$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the rollback alias for $reasoning_effort"
   grep -Fq "\"reasoning.effort\": \"$reasoning_effort\"" "$cliproxy_root/config.yaml" || fail "CLIProxyAPI is missing the $reasoning_effort payload override"
 done
 grep -Fq 'disable-control-panel: true' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI management panel must be disabled'
@@ -272,9 +273,9 @@ if grep -Fq '"apiKey":' "$ai_runbook"; then
 fi
 grep -Fq 'http://cliproxy.railway.internal:8317/v1' "$ai_runbook" || fail 'AI runbook must use the Railway private endpoint'
 grep -Fq '"authType": "credentials"' "$ai_runbook" || fail 'AI provider must include the credential-mode registration marker'
-grep -Fq '"contextWindowTokens": 372000' "$ai_runbook" || fail 'AI provider must document the reviewed model context window'
+grep -Fq '"contextWindowTokens": 272000' "$ai_runbook" || fail 'AI provider must document the reviewed model context window'
 for reasoning_effort in none low medium high xhigh; do
-  grep -Fq "\"name\": \"gpt-5.6-sol-$reasoning_effort\"" "$ai_runbook" || fail "AI runbook is missing the $reasoning_effort model"
+  grep -Fq "\"name\": \"gpt-6-sol-$reasoning_effort\"" "$ai_runbook" || fail "AI runbook is missing the $reasoning_effort model"
 done
 grep -Fq 'None, Low, Medium, High, and XHigh reasoning' "$ai_runbook" || fail 'AI provider must document all selectable reasoning levels'
 grep -Fq 'Do not delete its volume' "$ai_runbook" || fail 'AI rollback must preserve OAuth state by default'
@@ -398,7 +399,7 @@ for required_recording_contract in \
   '/easybell/recordings?token=…' \
   'https://api.eu.deepgram.com/v1/listen' \
   'http://cliproxy.railway.internal:8317/v1' \
-  'gpt-5.6-sol-medium' \
+  'gpt-6-sol-medium' \
   'AWAITING_CHANNEL_MAPPING' \
   'per-job HMAC signature' \
   'SUMMARY_IN_FLIGHT' \

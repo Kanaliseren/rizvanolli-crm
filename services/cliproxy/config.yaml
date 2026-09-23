@@ -16,6 +16,28 @@ remote-management:
 
 oauth-model-alias:
   codex:
+    - name: "gpt-6-sol"
+      alias: "gpt-6-sol-none"
+      display-name: "GPT-6 Sol (None)"
+      fork: true
+    - name: "gpt-6-sol"
+      alias: "gpt-6-sol-low"
+      display-name: "GPT-6 Sol (Low)"
+      fork: true
+    - name: "gpt-6-sol"
+      alias: "gpt-6-sol-medium"
+      display-name: "GPT-6 Sol (Medium)"
+      fork: true
+    - name: "gpt-6-sol"
+      alias: "gpt-6-sol-high"
+      display-name: "GPT-6 Sol (High)"
+      fork: true
+    - name: "gpt-6-sol"
+      alias: "gpt-6-sol-xhigh"
+      display-name: "GPT-6 Sol (XHigh)"
+      fork: true
+    # Keep the previous aliases available while Twenty's Railway variables
+    # and the recording ingest service roll over independently.
     - name: "gpt-5.6-sol"
       alias: "gpt-5.6-sol-none"
       display-name: "GPT-5.6 Sol (None)"
@@ -38,6 +60,31 @@ oauth-model-alias:
       fork: true
 payload:
   override:
+    - models:
+        - name: "gpt-6-sol-none"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "none"
+    - models:
+        - name: "gpt-6-sol-low"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "low"
+    - models:
+        - name: "gpt-6-sol-medium"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "medium"
+    - models:
+        - name: "gpt-6-sol-high"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "high"
+    - models:
+        - name: "gpt-6-sol-xhigh"
+          protocol: "codex"
+      params:
+        "reasoning.effort": "xhigh"
     - models:
         - name: "gpt-5.6-sol-none"
           protocol: "codex"

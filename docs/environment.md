@@ -117,7 +117,7 @@ The webhook-subscription flag applies to supported messaging and calendar provid
 | --- | --- | --- | --- |
 | `PORT` | CLIProxyAPI only | No | Literal `8317`; tells Railway which private port to probe and route |
 | `CLIPROXY_AUTH_JSON_B64` | CLIProxyAPI only | Yes | Seeds the persistent Codex OAuth document without committing it |
-| `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-5.6 Sol model metadata |
+| `AI_PROVIDERS` | Server and worker | No | Declares the private keyless CLIProxy endpoint and GPT-6 Sol model metadata |
 | `AI_MODELS_DEFAULT_EXTRA_FAST` | Server and worker | No | Backs the Extra Fast tier with the None reasoning variant |
 | `AI_MODELS_DEFAULT_FAST` | Server and worker | No | Backs the Fast tier with the Low reasoning variant |
 | `AI_MODELS_DEFAULT_BALANCED` | Server and worker | No | Backs the Balanced tier with the Medium reasoning variant |
@@ -177,7 +177,7 @@ This is the sole new public ingress. Keep its upload path fixed and put the per-
 | `RECORDING_S3_SECRET_ACCESS_KEY` | Dedicated prefix-scoped IAM secret | Yes | Temporary-audio authentication |
 | `RECORDING_S3_ENDPOINT` | Omit for native AWS S3 | No | Optional separately reviewed S3-compatible endpoint |
 | `DEEPGRAM_API_KEY` | Dedicated Deepgram project key | Yes | EU Nova-3 prerecorded transcription only |
-| `CLIPROXY_BASE_URL` | Literal `http://cliproxy.railway.internal:8317/v1` | No | Private keyless GPT-5.6 Sol Medium route |
+| `CLIPROXY_BASE_URL` | Literal `http://cliproxy.railway.internal:8317/v1` | No | Private keyless GPT-6 Sol Medium route |
 | `TWENTY_BASE_URL` | Literal `https://crm.rizvanolli.com` | No | Self-hosted Twenty GraphQL origin |
 | `TWENTY_API_KEY` | Dedicated least-privilege recording key | Yes | Read Calls/Person/Company and update Calls; with `CREATE_FOLLOW_UP_TASKS=true` also read Task Targets and create Tasks and Task Targets; no delete, metadata, Person, or Company writes |
 | `CREATE_FOLLOW_UP_TASKS` | Initially unset (`false`); literal `true` after the recording role gains Task create rights | No | Creates one linked Twenty Task per employee-owned action item after each completed Call |
