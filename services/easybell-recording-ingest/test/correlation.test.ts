@@ -28,13 +28,25 @@ test("correlates one conservative AMI candidate", () => {
   assert.equal(correlateCall([{ ...candidate, companyId: null }], input)?.id, "call-id");
 });
 
+test("correlates an unlinked Call so its transcript can be attached before the contact is known", () => {
+  for (const matchStatus of ["NO_MATCH", "AMBIGUOUS", "ANONYMOUS"] as const) {
+    assert.equal(correlateCall([{
+      ...candidate,
+      companyId: null,
+      matchStatus,
+      personId: null,
+    }], input)?.id, "call-id");
+  }
+});
+
 test("never guesses between multiple candidates", () => {
   assert.equal(correlateCall([candidate, { ...candidate, id: "other" }], input), null);
 });
 
-test("rejects duration, identity, and match-status mismatches", () => {
+test("rejects mismatched extensions, status, provider IDs, and duration", () => {
   assert.equal(correlateCall([{ ...candidate, internalExtension: "other" }], input), null);
-  assert.equal(correlateCall([{ ...candidate, matchStatus: "AMBIGUOUS" }], input), null);
+  assert.equal(correlateCall([{ ...candidate, status: "UNANSWERED" }], input), null);
+  assert.equal(correlateCall([{ ...candidate, providerCallId: "" }], input), null);
   assert.equal(correlateCall([candidate], { ...input, durationSeconds: 30 }), null);
 });
 
