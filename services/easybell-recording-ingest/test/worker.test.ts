@@ -113,6 +113,54 @@ test("waits for an asynchronous callback after an unconfirmed Deepgram submit", 
   assert.equal(callbackUrl.includes("callback"), true);
 });
 
+test("fails a transcript with no recognized speech without retranscription or summarization", async () => {
+  const events: string[] = [];
+  const noSpeech: RecordingJob = { ...job, stage: "TRANSCRIPT_READY", turns: [] };
+  const unused = async () => { throw new Error("no external work expected"); };
+  const worker = new RecordingWorker({
+    config: {
+      createFollowUpTasks: false,
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: undefined,
+      endpoints: [],
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: unused },
+    outbox: {
+      acceptTranscript: unused,
+      assertReady: async () => undefined,
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: noSpeech, leaseOwner }),
+      complete: unused,
+      durableWrite: async () => undefined,
+      enqueue: unused,
+      fail: async (_claimed, failed, category) => {
+        assert.equal(failed.attempt, 1);
+        assert.equal(failed.stage, "TRANSCRIPT_READY");
+        events.push(`fail:${category}`);
+      },
+      get: unused,
+      listFailed: unused,
+      renew: async () => undefined,
+      retryFailed: unused,
+      save: async () => { events.push("retry"); },
+    },
+    storage: { deleteExact: unused, getBody: unused, upload: unused },
+    summarizer: { summarize: unused },
+    twenty: {
+      complete: unused,
+      findCandidates: unused,
+      markProcessingStatus: async (callId, status) => {
+        assert.equal(callId, noSpeech.callId);
+        events.push(`call:${status}`);
+      },
+      storeNeutralTranscript: unused,
+    },
+    writeLog: () => undefined,
+  });
+  await worker.processOne(Date.parse(job.createdAt) + 1_000);
+  assert.deepEqual(events, ["call:FAILED", "fail:callback_contains_no_speech"]);
+});
+
 test("bounds callback-wait replays instead of resetting their attempt count", async () => {
   let failedCategory = "";
   const awaiting: RecordingJob = {
