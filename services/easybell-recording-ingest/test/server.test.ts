@@ -279,7 +279,7 @@ test("durably accepts an authenticated Deepgram callback with matching duration"
   await new Promise<void>((resolve) => ingest.server.close(() => resolve()));
 });
 
-test("accepts a valid callback when only one audio channel contains speech", async (t) => {
+test("accepts valid callbacks with one speech channel or no recognized speech", async (t) => {
   const callbackToken = "c".repeat(48);
   const callbackJob = {
     attempt: 0,
@@ -320,23 +320,26 @@ test("accepts a valid callback when only one audio channel contains speech", asy
   assert.ok(address && typeof address === "object");
   const callbackJobId = "f".repeat(64);
   const signature = createHmac("sha256", callbackToken).update(callbackJobId).digest("hex");
-  const response = await fetch(
-    `http://127.0.0.1:${address.port}/deepgram/callback?job=${callbackJobId}&signature=${signature}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        metadata: { channels: 2, duration: 1, request_id: "11111111-1111-4111-8111-111111111111" },
-        results: { channels: [
-          { alternatives: [{ transcript: "alleen medewerker", words: [
-            { word: "alleen", start: 0, end: 0.1 },
-            { word: "medewerker", start: 0.2, end: 0.3 },
-          ] }] },
-          { alternatives: [{ transcript: "", words: [] }] },
-        ] },
-      }),
-    },
-  );
-  assert.equal(response.status, 202);
-  assert.equal(acceptedTurns, 1);
+  for (const hasSpeech of [true, false]) {
+    acceptedTurns = -1;
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/deepgram/callback?job=${callbackJobId}&signature=${signature}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          metadata: { channels: 2, duration: 1, request_id: "11111111-1111-4111-8111-111111111111" },
+          results: { channels: [
+            { alternatives: [{ transcript: hasSpeech ? "alleen medewerker" : "", words: hasSpeech ? [
+              { word: "alleen", start: 0, end: 0.1 },
+              { word: "medewerker", start: 0.2, end: 0.3 },
+            ] : [] }] },
+            { alternatives: [{ transcript: "", words: [] }] },
+          ] },
+        }),
+      },
+    );
+    assert.equal(response.status, 202);
+    assert.equal(acceptedTurns, hasSpeech ? 1 : 0);
+  }
 });

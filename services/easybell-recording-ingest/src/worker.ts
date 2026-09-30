@@ -160,6 +160,9 @@ export class RecordingWorker {
       }
       case "TRANSCRIPT_READY": {
         if (!job.callId || !job.turns) throw new ProviderError("incomplete_transcript_job", false);
+        // Classify no speech after callback ingestion so the valid empty result
+        // is acknowledged instead of triggering repeated paid transcription.
+        if (job.turns.length === 0) throw new ProviderError("callback_contains_no_speech", false);
         await withRetries(
           () => this.options.twenty.storeNeutralTranscript(job.callId!, renderTranscript(job.turns!)),
           providerRetryOptions,

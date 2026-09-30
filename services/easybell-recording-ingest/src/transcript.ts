@@ -68,7 +68,6 @@ export function mergeChannelTranscript(response: DeepgramResponse): TranscriptTu
     }
   });
 
-  if (turns.length === 0) throw new Error("callback_contains_no_speech");
   return turns.sort((left, right) => left.start - right.start || left.channel - right.channel);
 }
 
