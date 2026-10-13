@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { RecordingKind } from "./classification.js";
 import type { CallCandidate } from "./correlation.js";
 import {
   actionKindLabels,
@@ -17,8 +18,9 @@ query FindRecordingCallCandidates($filter: CallFilterInput!, $limit: Int!, $last
     edges {
       node {
         id providerCallKey providerCallId internalExtension durationSeconds
-        answeredAt endedAt status matchStatus personId companyId
+        answeredAt endedAt status matchStatus processingStatus personId companyId
         person { name { firstName lastName } }
+        company { name }
       }
     }
     pageInfo { hasNextPage endCursor }
@@ -37,6 +39,14 @@ query FindRecordingCallTaskTargets($callId: UUID!) {
   }
 }`;
 
+const FIND_OPEN_PERSON_TASKS = `
+query FindOpenRecordingTasksForPerson($personId: UUID!, $limit: Int!, $lastCursor: String) {
+  taskTargets(filter: { targetPersonId: { eq: $personId } }, first: $limit, after: $lastCursor) {
+    edges { node { id task { id title status } } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+
 const CREATE_TASK = `
 mutation CreateRecordingFollowUpTask($input: TaskCreateInput!) {
   createTask(data: $input) { id }
@@ -49,6 +59,7 @@ mutation CreateRecordingFollowUpTaskTarget($input: TaskTargetCreateInput!) {
 
 const candidateSchema = z.object({
   answeredAt: z.string().datetime({ offset: true }),
+  company: z.object({ name: z.string().nullable().optional() }).nullable().optional(),
   companyId: z.string().uuid().nullable(),
   durationSeconds: z.number().nonnegative(),
   endedAt: z.string().datetime({ offset: true }),
@@ -62,6 +73,7 @@ const candidateSchema = z.object({
     }).nullable().optional(),
   }).nullable().optional(),
   personId: z.string().uuid().nullable(),
+  processingStatus: z.enum(["UPLOADED", "TRANSCRIBING", "SUMMARIZING", "COMPLETE", "FAILED"]).nullable().optional(),
   providerCallId: z.string(),
   providerCallKey: z.string(),
   status: z.enum(["ANSWERED", "UNANSWERED"]),
@@ -78,11 +90,25 @@ const mutationResponseSchema = z.object({ updateCall: z.object({ id: z.string().
 const taskTargetsResponseSchema = z.object({
   taskTargets: z.object({ edges: z.array(z.object({ node: z.object({ id: z.string().uuid() }) })) }),
 });
+const openPersonTasksResponseSchema = z.object({
+  taskTargets: z.object({
+    edges: z.array(z.object({
+      node: z.object({
+        task: z.object({ status: z.string().nullable(), title: z.string().nullable() }).nullable().optional(),
+      }),
+    })),
+    pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullable() }),
+  }),
+});
+/** A Person with more linked Task Targets than this is not deduplicated further; the job still proceeds. */
+const MAX_PERSON_TASK_TARGET_PAGES = 10;
 const createTaskResponseSchema = z.object({ createTask: z.object({ id: z.string().uuid() }) });
 const createTaskTargetResponseSchema = z.object({ createTaskTarget: z.object({ id: z.string().uuid() }) });
 
 export interface FollowUpTaskContext {
   assigneeId?: string;
+  /** Call end; undated action items get a reminder on the next business days after it. */
+  callEndedAt: string;
   callId: string;
   callTitle: string;
   companyId: string | null;
@@ -143,6 +169,32 @@ export class TwentyClient {
     await this.update(id, { processingStatus: "TRANSCRIBING", transcript: { markdown: transcript } });
   }
 
+  /**
+   * Records that the recording held no conversation: the carrier or a mailbox spoke, so nobody
+   * picked up. The connector's `ANSWERED` only reflects the carrier answering the SIP leg; the
+   * recording is the stronger evidence, so the Call becomes `UNANSWERED` with a title that says
+   * why, keeps the transcript for verification, and never gets a model summary or Tasks.
+   */
+  async completeNonConversation(
+    id: string,
+    input: { kind: Exclude<RecordingKind, "CONVERSATION">; title: string; transcript: string },
+  ): Promise<void> {
+    const explanation = input.kind === "VOICEMAIL_LEFT"
+      ? "De voicemail nam op en er is een bericht ingesproken. Er is niemand gesproken."
+      : "Het netwerk of een voicemail nam op; er is niemand gesproken. De opname bevat alleen de automatische melding.";
+    await this.update(id, {
+      followUpAt: null,
+      name: input.title,
+      nextAction: input.kind === "VOICEMAIL_LEFT"
+        ? "Wachten op terugbelactie, anders opnieuw bellen."
+        : "Niet bereikt; opnieuw bellen.",
+      processingStatus: "COMPLETE",
+      status: "UNANSWERED",
+      summary: { markdown: `## Niet opgenomen\n\n${explanation}` },
+      transcript: { markdown: input.transcript },
+    });
+  }
+
   async complete(
     id: string,
     transcript: string,
@@ -175,16 +227,25 @@ export class TwentyClient {
     const existing = taskTargetsResponseSchema.safeParse(await this.graphql(FIND_TASK_TARGETS, { callId: context.callId }));
     if (!existing.success) throw new ProviderError("twenty_invalid_task_targets", true);
     if (existing.data.taskTargets.edges.length > 0) return 0;
+    const openTitles = await this.openTaskTitlesForPerson(context.personId);
+    let createdCount = 0;
     for (const item of items) {
+      const title = renderTaskTitle(item, context);
+      // The same promise made again in a later call with the same contact, or twice in one
+      // summary, stays one Task.
+      const titleKey = title.toLocaleLowerCase("nl-NL");
+      if (openTitles.has(titleKey)) continue;
+      openTitles.add(titleKey);
       const created = createTaskResponseSchema.safeParse(await this.graphql(CREATE_TASK, {
         input: {
           ...(context.assigneeId ? { assigneeId: context.assigneeId } : {}),
           bodyV2: { markdown: renderTaskBody(item, context) },
-          dueAt: item.deadline,
+          dueAt: item.deadline ?? defaultDueAt(context.callEndedAt, item.owner),
           status: "TODO",
-          title: renderTaskTitle(item, context),
+          title,
         },
       }));
+      createdCount += 1;
       if (!created.success) throw new ProviderError("twenty_invalid_task_mutation", true);
       const taskId = created.data.createTask.id;
       const targets: Record<string, string>[] = [{ targetCallId: context.callId }];
@@ -197,7 +258,30 @@ export class TwentyClient {
         if (!linked.success) throw new ProviderError("twenty_invalid_task_target_mutation", true);
       }
     }
-    return items.length;
+    return createdCount;
+  }
+
+  /** Lower-cased titles of open Tasks already linked to the Person; empty when no Person is linked. */
+  private async openTaskTitlesForPerson(personId: string | null): Promise<Set<string>> {
+    const titles = new Set<string>();
+    if (!personId) return titles;
+    let lastCursor: string | null = null;
+    const seen = new Set<string>();
+    for (let page = 0; page < MAX_PERSON_TASK_TARGET_PAGES; page += 1) {
+      const parsed = openPersonTasksResponseSchema.safeParse(
+        await this.graphql(FIND_OPEN_PERSON_TASKS, { lastCursor, limit: 60, personId }),
+      );
+      if (!parsed.success) throw new ProviderError("twenty_invalid_person_tasks", true);
+      for (const { node } of parsed.data.taskTargets.edges) {
+        if (node.task?.title && node.task.status !== "DONE") titles.add(node.task.title.toLocaleLowerCase("nl-NL"));
+      }
+      if (!parsed.data.taskTargets.pageInfo.hasNextPage) break;
+      const cursor = parsed.data.taskTargets.pageInfo.endCursor;
+      if (!cursor || seen.has(cursor)) throw new ProviderError("twenty_invalid_pagination", false);
+      seen.add(cursor);
+      lastCursor = cursor;
+    }
+    return titles;
   }
 
   private async update(id: string, input: Record<string, unknown>): Promise<void> {
@@ -260,8 +344,47 @@ export function renderTaskTitle(item: ActionItem, context: Pick<FollowUpTaskCont
   return `${label}${who}: ${item.action}`.slice(0, 200);
 }
 
-export function renderTaskBody(item: ActionItem, context: Pick<FollowUpTaskContext, "callTitle" | "employeeName">): string {
-  const deadline = item.deadline ? `Deadline: ${formatDutchLongDate(item.deadline)}.` : "Geen deadline afgesproken.";
+/**
+ * Reminder for an action item without an agreed moment, at 09:00 Europe/Amsterdam: the next
+ * business day for the employee's own promise, three business days later to check on the
+ * customer's promise. A Task without a due date is never seen again in a date-sorted list.
+ */
+export function defaultDueAt(callEndedAt: string, owner: ActionItem["owner"]): string {
+  const businessDays = owner === "KLANT" ? 3 : 1;
+  let cursor = new Date(callEndedAt);
+  let remaining = businessDays;
+  while (remaining > 0) {
+    cursor = new Date(cursor.getTime() + 24 * 60 * 60_000);
+    if (!isAmsterdamWeekend(cursor)) remaining -= 1;
+  }
+  return amsterdamNineOClock(cursor).toISOString();
+}
+
+const amsterdamWeekday = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Amsterdam", weekday: "short" });
+const amsterdamParts = new Intl.DateTimeFormat("en-US", {
+  day: "2-digit", month: "2-digit", timeZone: "Europe/Amsterdam", timeZoneName: "longOffset", year: "numeric",
+});
+
+function isAmsterdamWeekend(date: Date): boolean {
+  const weekday = amsterdamWeekday.format(date);
+  return weekday === "Sat" || weekday === "Sun";
+}
+
+function amsterdamNineOClock(date: Date): Date {
+  const parts = Object.fromEntries(amsterdamParts.formatToParts(date).map((part) => [part.type, part.value]));
+  const offset = /GMT([+-]\d{2}):(\d{2})/u.exec(parts.timeZoneName ?? "") ?? ["", "+01", "00"];
+  return new Date(`${parts.year}-${parts.month}-${parts.day}T09:00:00${offset[1]}:${offset[2]}`);
+}
+
+export function renderTaskBody(
+  item: ActionItem,
+  context: Pick<FollowUpTaskContext, "callTitle" | "employeeName"> & Partial<Pick<FollowUpTaskContext, "callEndedAt">>,
+): string {
+  const deadline = item.deadline
+    ? `Deadline: ${formatDutchLongDate(item.deadline)}.`
+    : context.callEndedAt
+      ? `Geen deadline afgesproken; herinnering op ${formatDutchLongDate(defaultDueAt(context.callEndedAt, item.owner))}.`
+      : "Geen deadline afgesproken.";
   const sections = item.owner === "KLANT"
     ? [
       "## Toezegging van de klant",

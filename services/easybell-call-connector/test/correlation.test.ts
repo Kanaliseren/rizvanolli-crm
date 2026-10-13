@@ -237,7 +237,7 @@ test("does not finalize a call without dial-begin evidence", () => {
     CallerIDNum: external, DestCallerIDNum: "101",
   }, 9_000_000);
 
-  assert.deepEqual(target.finalizeDue(10_000_000), { envelopes: [], failures: [] });
+  assert.deepEqual(target.finalizeDue(10_000_000), { diagnostics: [], envelopes: [], failures: [] });
 });
 
 test("discards in-flight calls after an AMI observation gap", () => {
@@ -255,5 +255,34 @@ test("discards in-flight calls after an AMI observation gap", () => {
   now = ingest(target, now, { Event: "Hangup", Linkedid: "connection-gap", Uniqueid: "destination" });
   target.discardActiveCalls();
 
-  assert.deepEqual(target.finalizeDue(now + 1_000), { envelopes: [], failures: [] });
+  assert.deepEqual(target.finalizeDue(now + 1_000), { diagnostics: [], envelopes: [], failures: [] });
+});
+
+test("reports privacy-safe answer evidence and hangup causes for every finalized call", () => {
+  const target = correlator();
+  let now = 11_000_000;
+  now = ingest(target, now, {
+    Event: "DialBegin", Linkedid: "announcement", Uniqueid: "source",
+    DestUniqueid: "destination", CallerIDNum: "101", DestCallerIDNum: external,
+  });
+  now = ingest(target, now, {
+    Event: "DialEnd", Linkedid: "announcement", Uniqueid: "source",
+    DestUniqueid: "destination", DialStatus: "ANSWER",
+  });
+  now = ingest(target, now, { Event: "Hangup", Linkedid: "announcement", Uniqueid: "destination", Cause: "16" });
+  now = ingest(target, now, { Event: "Hangup", Linkedid: "announcement", Uniqueid: "source", Cause: "16" });
+  const batch = target.finalizeDue(now + 100);
+  assert.equal(batch.envelopes.length, 1);
+  assert.equal(batch.diagnostics.length, 1);
+  const diagnostics = batch.diagnostics[0]!;
+  assert.deepEqual(diagnostics, {
+    answerEvidence: ["dial_answer"],
+    callStatus: "ANSWERED",
+    direction: "OUTBOUND",
+    hangupCauses: ["16"],
+    jobId: batch.envelopes[0]!.providerCallKey,
+    legs: 2,
+    talkSeconds: 0,
+  });
+  assert.equal(JSON.stringify(diagnostics).includes(external), false);
 });

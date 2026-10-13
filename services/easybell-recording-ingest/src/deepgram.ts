@@ -20,6 +20,30 @@ export interface DeepgramClientOptions {
   timeoutMs?: number;
 }
 
+/** Deepgram accepts up to 100 keyterms; the committed domain list always comes first. */
+const MAX_KEYTERMS = 100;
+const MAX_KEYTERM_LENGTH = 64;
+
+/**
+ * Names the recogniser otherwise mangles ("Nand" became "Nam"/"Nant", "Vlair" became
+ * "Flare"): the employee, the company, and the linked contact for this specific call.
+ * Values are trimmed, deduplicated case-insensitively, and never logged.
+ */
+export function callKeyterms(values: ReadonlyArray<string | undefined>): string[] {
+  const seen = new Set(DOMAIN_KEYTERMS.map((value) => value.toLocaleLowerCase("nl-NL")));
+  const keyterms: string[] = [];
+  for (const raw of values) {
+    const value = raw?.replace(/\s+/gu, " ").trim();
+    if (!value || value.length > MAX_KEYTERM_LENGTH || !/\p{L}/u.test(value)) continue;
+    const lower = value.toLocaleLowerCase("nl-NL");
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    keyterms.push(value);
+    if (DOMAIN_KEYTERMS.length + keyterms.length >= MAX_KEYTERMS) break;
+  }
+  return keyterms;
+}
+
 export class DeepgramClient {
   private readonly fetchImpl: typeof fetch;
 
@@ -27,7 +51,7 @@ export class DeepgramClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async submit(body: BodyInit, callbackUrl: string): Promise<string> {
+  async submit(body: BodyInit, callbackUrl: string, keyterms: ReadonlyArray<string | undefined> = []): Promise<string> {
     const query = new URLSearchParams({
       language: "nl",
       model: "nova-3",
@@ -37,6 +61,7 @@ export class DeepgramClient {
       callback: callbackUrl,
     });
     for (const keyterm of DOMAIN_KEYTERMS) query.append("keyterm", keyterm);
+    for (const keyterm of callKeyterms(keyterms)) query.append("keyterm", keyterm);
     let response: Response;
     try {
       response = await this.fetchImpl(`https://api.eu.deepgram.com/v1/listen?${query}`, {

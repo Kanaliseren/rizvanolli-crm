@@ -15,8 +15,13 @@ export const recordingJobSchema = z.object({
   callId: z.string().uuid().optional(),
   callEndedAt: z.string().datetime({ offset: true }).optional(),
   companyId: z.string().uuid().optional(),
+  /** Linked Company name at correlation time; only used as a recogniser keyterm. */
+  companyName: z.string().min(1).max(120).optional(),
   createdAt: z.string().datetime({ offset: true }),
+  /** Linked Person first name at correlation time; the default transcript label for the other party. */
   customerName: z.string().min(1).max(120).optional(),
+  /** Linked Person last name at correlation time; used for keyterms and to let the model verify the speaker. */
+  customerLastName: z.string().min(1).max(120).optional(),
   deepgramDurationSeconds: z.number().positive().max(3_601).optional(),
   deepgramRequestId: z.string().uuid().optional(),
   durationSeconds: z.number().positive().max(3_600),

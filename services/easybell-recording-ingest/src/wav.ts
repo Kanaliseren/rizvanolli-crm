@@ -73,14 +73,17 @@ export function parsePcm16StereoWavHeader(buffer: Buffer): ParsedHeader | null {
       formatSeen = true;
     } else if (id === "data") {
       if (!formatSeen) throw new WavValidationError("data_before_format");
-      if (chunkBytes === 0 || chunkBytes % 4 !== 0) {
-        throw new WavValidationError("invalid_audio_data");
-      }
+      // Distinct categories: an empty data chunk means the app recorded nothing, which an
+      // operator must be able to tell apart from a malformed file.
+      if (chunkBytes === 0) throw new WavValidationError("empty_audio_data");
+      if (chunkBytes < 4) throw new WavValidationError("invalid_audio_data");
       const dataEnd = bodyStart + paddedBytes;
       // Easybell emits a conventional PCM file with audio as its final chunk.
       // Rejecting trailing chunks keeps duration and byte validation exact.
       if (dataEnd !== fileBytes) throw new WavValidationError("trailing_chunks");
-      const durationSeconds = chunkBytes / 64_000;
+      // A trailing partial frame (data not a multiple of the 4-byte block) is tolerated: the
+      // decoder drops it and the duration counts whole frames only.
+      const durationSeconds = Math.floor(chunkBytes / 4) / 16_000;
       if (durationSeconds > MAX_AUDIO_SECONDS) throw new WavValidationError("duration_limit");
       return { dataBytes: chunkBytes, dataEnd, durationSeconds, fileBytes };
     } else if (next > buffer.length) {

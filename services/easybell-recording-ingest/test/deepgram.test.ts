@@ -19,7 +19,11 @@ test("submits only to Deepgram EU with asynchronous Nova-3 Dutch options", async
       return new Response(JSON.stringify({ request_id: "11111111-1111-4111-8111-111111111111" }), { status: 200 });
     },
   });
-  const requestId = await client.submit(Buffer.from("audio"), "https://callback.example.invalid/deepgram/callback?opaque=1");
+  const requestId = await client.submit(
+    Buffer.from("audio"),
+    "https://callback.example.invalid/deepgram/callback?opaque=1",
+    ["Nand", "Vlair", "  Kitty   Blank ", "nand", "Flux", "", "   ", "x".repeat(65)],
+  );
   assert.equal(requestId, "11111111-1111-4111-8111-111111111111");
   const url = new URL(requestUrl);
   assert.equal(url.origin, "https://api.eu.deepgram.com");
@@ -39,6 +43,9 @@ test("submits only to Deepgram EU with asynchronous Nova-3 Dutch options", async
     "taxatiedossier",
     "Kadaster",
     "bestemmingsplan",
+    "Nand",
+    "Vlair",
+    "Kitty Blank",
   ]);
   assert.ok(url.searchParams.has("callback"));
   assert.equal(url.searchParams.has("diarize"), false);

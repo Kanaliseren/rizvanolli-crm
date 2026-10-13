@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RecordingJob } from "../src/job.js";
-import { DeepgramSubmitError } from "../src/deepgram.js";
-import { RecordingWorker } from "../src/worker.js";
+import { recordingJobSchema, type RecordingJob } from "../src/job.js";
+import { DeepgramSubmitError, type DeepgramClient } from "../src/deepgram.js";
+import type { Summarizer } from "../src/summary.js";
+import { CORRELATION_GRACE_MS, RecordingWorker } from "../src/worker.js";
 
 const job: RecordingJob = {
   attempt: 0,
@@ -39,6 +40,7 @@ test("deletes the exact audio version before completing the job", async () => {
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async () => undefined,
       acceptTranscript: async () => "ACCEPTED" as const,
@@ -87,6 +89,7 @@ test("waits for an asynchronous callback after an unconfirmed Deepgram submit", 
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async (_claimed, next) => { savedStage = next.stage; },
     },
@@ -141,6 +144,7 @@ test("fails a transcript with no recognized speech without retranscription or su
       get: unused,
       listFailed: unused,
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: unused,
       save: async () => { events.push("retry"); },
     },
@@ -189,6 +193,7 @@ test("bounds callback-wait replays instead of resetting their attempt count", as
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async () => { throw new Error("must not save exhausted callback job"); },
     },
@@ -236,6 +241,7 @@ test("never automatically replays a summary after its durable in-flight checkpoi
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async () => undefined,
     },
@@ -313,6 +319,7 @@ test("durably marks a summary in flight before making its single model request",
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async (_claimed, next) => { events.push(`save:${next.stage}`); },
     },
@@ -327,8 +334,9 @@ test("durably marks a summary in flight before making its single model request",
       events.push("model");
       idempotencyKey = key;
       assert.match(transcript, /^\[00:00:00\] Nand: Hallo$/m);
-      assert.match(transcript, /^\[00:00:00\] Derk: Goedendag$/m);
-      assert.deepEqual(speakers, { customer: "Derk", employee: "Nand" });
+      // The model gets a neutral label plus the CRM identity as context, never a presumed speaker.
+      assert.match(transcript, /^\[00:00:00\] Gesprekspartner: Goedendag$/m);
+      assert.deepEqual(speakers, { customer: "Gesprekspartner", customerFullName: "Derk", employee: "Nand" });
       return summary;
     } },
     twenty: {
@@ -340,7 +348,7 @@ test("durably marks a summary in flight before making its single model request",
   });
   await worker.processOne(Date.parse("2026-08-27T10:00:01.000Z"));
   assert.deepEqual(events, ["checkpoint:SUMMARY_IN_FLIGHT", "model", "save:UPDATING_TWENTY"]);
-  assert.equal(idempotencyKey, `${"a".repeat(64)}:summary:v2`);
+  assert.equal(idempotencyKey, `${"a".repeat(64)}:summary:v3`);
 });
 
 test("creates follow-up Tasks after completing the Call when the flag is enabled", async () => {
@@ -391,6 +399,7 @@ test("creates follow-up Tasks after completing the Call when the flag is enabled
       get: async () => null,
       listFailed: async () => [],
       renew: async () => undefined,
+      reserveCall: async () => true,
       retryFailed: async () => undefined,
       save: async (_claimed, next) => { events.push(`save:${next.stage}`); },
     },
@@ -419,4 +428,302 @@ test("creates follow-up Tasks after completing the Call when the flag is enabled
     "tasks:66666666-6666-4666-8666-666666666666:22222222-2222-4222-8222-222222222222:33333333-3333-4333-8333-333333333333:Emiel",
     "save:DELETING_AUDIO",
   ]);
+});
+
+function workerWith(overrides: {
+  claimedJob: RecordingJob;
+  createFollowUpTasks?: boolean;
+  events: string[];
+  summarize?: (...args: Parameters<Summarizer["summarize"]>) => ReturnType<Summarizer["summarize"]>;
+  submit?: (...args: Parameters<DeepgramClient["submit"]>) => ReturnType<DeepgramClient["submit"]>;
+  twenty?: Partial<Record<string, (...args: never[]) => Promise<unknown>>>;
+}): RecordingWorker {
+  const unused = async () => { throw new Error("no external work expected"); };
+  const { events } = overrides;
+  return new RecordingWorker({
+    config: {
+      createFollowUpTasks: overrides.createFollowUpTasks ?? false,
+      deepgramCallbackToken: "callback",
+      employeeChannelIndex: 0,
+      endpoints: [{ extensions: ["employee-a"], name: "nand", tokenDigest: Buffer.alloc(0) }],
+      publicBaseUrl: "https://recordings.example.invalid",
+    },
+    deepgram: { submit: overrides.submit ?? unused },
+    outbox: {
+      acceptTranscript: unused,
+      assertReady: async () => undefined,
+      checkpoint: async (claimed, next) => { events.push(`checkpoint:${next.stage}`); claimed.job = { ...next, revision: claimed.job.revision + 1 }; },
+      claim: async (leaseOwner) => ({ id: "a".repeat(64), job: overrides.claimedJob, leaseOwner }),
+      complete: unused,
+      durableWrite: async () => undefined,
+      enqueue: unused,
+      fail: async (_claimed, _failed, category) => { events.push(`fail:${category}`); },
+      get: async () => null,
+      listFailed: async () => [],
+      renew: async () => undefined,
+      reserveCall: async () => true,
+      retryFailed: unused,
+      save: async (_claimed, next, nextAttemptAt) => { events.push(`save:${next.stage}:${nextAttemptAt}`); },
+    },
+    storage: { deleteExact: unused, getBody: async () => Buffer.from("audio"), upload: unused },
+    summarizer: { summarize: overrides.summarize ?? unused },
+    twenty: {
+      complete: unused,
+      completeNonConversation: unused,
+      createFollowUpTasks: unused,
+      findCandidates: unused,
+      markProcessingStatus: async (_callId, status) => { events.push(`call:${status}`); },
+      storeNeutralTranscript: unused,
+      ...overrides.twenty,
+    } as never,
+    writeLog: () => undefined,
+  });
+}
+
+test("waits for the connector before the first correlation attempt", async () => {
+  const events: string[] = [];
+  const uploaded: RecordingJob = { ...job, callId: undefined, stage: "UPLOADED" };
+  const worker = workerWith({ claimedJob: uploaded, events });
+  const uploadedAt = Date.parse(job.createdAt);
+  await worker.processOne(uploadedAt + 3_000);
+  assert.deepEqual(events, [`save:UPLOADED:${uploadedAt + CORRELATION_GRACE_MS}`]);
+});
+
+test("correlates after the grace period and remembers the contact's full name and company", async () => {
+  const events: string[] = [];
+  let saved: RecordingJob | undefined;
+  const uploaded: RecordingJob = { ...job, callId: undefined, stage: "UPLOADED" };
+  const worker = workerWith({
+    claimedJob: uploaded,
+    events,
+    twenty: {
+      findCandidates: async () => [{
+        answeredAt: "2026-08-27T09:59:58.000Z",
+        company: { name: "Taxatiebureau Voorbeeld" },
+        companyId: "33333333-3333-4333-8333-333333333333",
+        durationSeconds: 10,
+        endedAt: "2026-08-27T09:59:59.000Z",
+        id: job.callId!,
+        internalExtension: "employee-a",
+        matchStatus: "MATCHED",
+        person: { name: { firstName: "Kitty", lastName: "Blank" } },
+        personId: "22222222-2222-4222-8222-222222222222",
+        processingStatus: null,
+        providerCallId: "opaque",
+        providerCallKey: "opaque-key",
+        status: "ANSWERED",
+      }],
+    },
+  });
+  worker["options"].outbox.save = async (_claimed, next) => { saved = next; };
+  await worker.processOne(Date.parse(job.createdAt) + CORRELATION_GRACE_MS + 1);
+  // The Call is only marked in Twenty once the callId is durably saved (next stage).
+  assert.deepEqual(events, []);
+  assert.equal(saved?.stage, "TRANSCRIBING");
+  assert.equal(saved?.customerName, "Kitty");
+  assert.equal(saved?.customerLastName, "Blank");
+  assert.equal(saved?.companyName, "Taxatiebureau Voorbeeld");
+});
+
+test("sends the employee, brand, contact and company as recogniser keyterms", async () => {
+  const events: string[] = [];
+  let keyterms: ReadonlyArray<string | undefined> = [];
+  const submitting: RecordingJob = {
+    ...job, companyName: "Taxatiebureau Voorbeeld", customerLastName: "Blank", customerName: "Kitty", stage: "TRANSCRIPTION_SUBMITTING",
+  };
+  const worker = workerWith({
+    claimedJob: submitting,
+    events,
+    submit: async (_body, _callback, terms) => { keyterms = terms ?? []; return "11111111-1111-4111-8111-111111111111"; },
+  });
+  await worker.processOne(Date.parse(job.createdAt) + 1_000);
+  assert.deepEqual(keyterms.filter(Boolean), ["Vlair", "Nand", "Dren", "Kitty", "Blank", "Kitty Blank", "Taxatiebureau Voorbeeld"]);
+});
+
+test("records a carrier announcement as an unanswered call without summarizing or creating Tasks", async () => {
+  const events: string[] = [];
+  let update: { kind: string; title: string; transcript: string } | undefined;
+  const announcement: RecordingJob = {
+    ...job,
+    callEndedAt: "2026-08-27T10:00:00.000Z",
+    customerName: "Ewoud",
+    stage: "SUMMARIZING",
+    turns: [{ channel: 1, start: 1, end: 3.5, text: "Igor Vernderick is op dit moment in gesprek." }],
+  };
+  const worker = workerWith({
+    claimedJob: announcement,
+    createFollowUpTasks: true,
+    events,
+    twenty: {
+      completeNonConversation: async (callId: string, input: { kind: string; title: string; transcript: string }) => {
+        assert.equal(callId, job.callId);
+        update = input;
+        events.push("non-conversation");
+      },
+    },
+  });
+  await worker.processOne(Date.parse(job.createdAt) + 1_000);
+  assert.deepEqual(events, ["non-conversation", `save:DELETING_AUDIO:${Date.parse(job.createdAt) + 1_000}`]);
+  assert.equal(update?.kind, "ANNOUNCEMENT");
+  assert.equal(update?.title, "Niet opgenomen: in gesprek");
+  // The linked contact's name never labels the carrier's announcement.
+  assert.equal(update?.transcript, "[00:00:01] Automatische melding: Igor Vernderick is op dit moment in gesprek.");
+});
+
+test("labels the transcript with the person who actually spoke when it was not the linked contact", async () => {
+  const events: string[] = [];
+  let transcript = "";
+  let taskCustomer: string | undefined;
+  const updating: RecordingJob = {
+    ...job,
+    callEndedAt: "2026-08-27T10:00:00.000Z",
+    customerName: "Jasper",
+    personId: "22222222-2222-4222-8222-222222222222",
+    stage: "UPDATING_TWENTY",
+    summary: {
+      actiepunten: [{ action: "Nand belt Jasper morgen terug", deadline: null, kind: "CALL", owner: "MEDEWERKER", preparation: null }],
+      belangrijksteFeiten: [],
+      dispositionReason: "UNKNOWN",
+      followUpAt: null,
+      gesprekspartner: "Monique",
+      gesprekspartnerIsContact: false,
+      language: "DUTCH",
+      nextAction: "Nand belt Jasper morgen terug",
+      nextActionOwner: "MEDEWERKER",
+      objection: null,
+      otherTaxationSoftware: [],
+      outcome: "FOLLOW_UP_NEEDED",
+      samenvatting: "Receptie opgenomen.",
+      taxationMarkets: ["UNKNOWN"],
+      taxationSoftware: ["UNKNOWN"],
+      title: "Terugbelverzoek via receptie",
+      voorgesteldeCrmWijzigingen: [],
+    },
+    turns: [
+      { channel: 1, start: 0, end: 1, text: "Goedemiddag, met Monique." },
+      { channel: 0, start: 1.5, end: 3, text: "Hoi, met Nand, is Jasper er?" },
+    ],
+  };
+  const worker = workerWith({
+    claimedJob: updating,
+    createFollowUpTasks: true,
+    events,
+    twenty: {
+      complete: async (_callId: string, rendered: string, _summary: unknown, renderedSummary: string) => {
+        transcript = rendered;
+        assert.match(renderedSummary, /Gesproken met: Monique/);
+        events.push("complete");
+      },
+      createFollowUpTasks: async (context: { callEndedAt: string; customerName?: string }) => {
+        taskCustomer = context.customerName;
+        assert.equal(context.callEndedAt, "2026-08-27T10:00:00.000Z");
+        return 1;
+      },
+    },
+  });
+  await worker.processOne(Date.parse(job.createdAt) + 1_000);
+  assert.match(transcript, /^\[00:00:00\] Monique: Goedemiddag, met Monique\.$/m);
+  assert.match(transcript, /^\[00:00:01\] Nand: Hoi, met Nand, is Jasper er\?$/m);
+  assert.equal(taskCustomer, "Monique");
+});
+
+test("uses a neutral label when someone other than the contact answered without giving a name", async () => {
+  const events: string[] = [];
+  let transcript = "";
+  const updating: RecordingJob = {
+    ...job,
+    callEndedAt: "2026-08-27T10:00:00.000Z",
+    customerName: "Jasper",
+    stage: "UPDATING_TWENTY",
+    summary: {
+      actiepunten: [],
+      belangrijksteFeiten: [],
+      dispositionReason: "WRONG_PERSON",
+      followUpAt: null,
+      gesprekspartner: null,
+      gesprekspartnerIsContact: false,
+      language: "DUTCH",
+      nextAction: "Nand belt later terug",
+      nextActionOwner: "MEDEWERKER",
+      objection: null,
+      otherTaxationSoftware: [],
+      outcome: "FOLLOW_UP_NEEDED",
+      samenvatting: "Collega nam op.",
+      taxationMarkets: ["UNKNOWN"],
+      taxationSoftware: ["UNKNOWN"],
+      title: "Jasper afwezig",
+      voorgesteldeCrmWijzigingen: [],
+    },
+    turns: [{ channel: 1, start: 0, end: 1, text: "Jasper is er vandaag niet." }],
+  };
+  const worker = workerWith({
+    claimedJob: updating,
+    events,
+    twenty: { complete: async (_callId: string, rendered: string) => { transcript = rendered; } },
+  });
+  await worker.processOne(Date.parse(job.createdAt) + 1_000);
+  assert.equal(transcript, "[00:00:00] Gesprekspartner: Jasper is er vandaag niet.");
+});
+
+test("retries instead of taking a Call another upload already reserved", async () => {
+  const events: string[] = [];
+  const uploaded: RecordingJob = { ...job, callId: undefined, stage: "UPLOADED" };
+  const worker = workerWith({
+    claimedJob: uploaded,
+    events,
+    twenty: {
+      findCandidates: async () => [{
+        answeredAt: "2026-08-27T09:59:58.000Z",
+        companyId: null,
+        durationSeconds: 10,
+        endedAt: "2026-08-27T09:59:59.000Z",
+        id: job.callId!,
+        internalExtension: "employee-a",
+        matchStatus: "NO_MATCH",
+        personId: null,
+        processingStatus: null,
+        providerCallId: "opaque",
+        providerCallKey: "opaque-key",
+        status: "ANSWERED",
+      }],
+    },
+  });
+  worker["options"].outbox.reserveCall = async () => false;
+  await worker.processOne(Date.parse(job.createdAt) + CORRELATION_GRACE_MS + 1);
+  assert.deepEqual(events.filter((event) => !event.startsWith("save:")), []);
+  assert.equal(events.some((event) => event.startsWith("save:UPLOADED:")), true);
+});
+
+test("bounds oversized CRM names before persisting them", async () => {
+  const events: string[] = [];
+  let saved: RecordingJob | undefined;
+  const uploaded: RecordingJob = { ...job, callId: undefined, stage: "UPLOADED" };
+  const worker = workerWith({
+    claimedJob: uploaded,
+    events,
+    twenty: {
+      findCandidates: async () => [{
+        answeredAt: "2026-08-27T09:59:58.000Z",
+        company: { name: `${"Lang ".repeat(40)}B.V.` },
+        companyId: "33333333-3333-4333-8333-333333333333",
+        durationSeconds: 10,
+        endedAt: "2026-08-27T09:59:59.000Z",
+        id: job.callId!,
+        internalExtension: "employee-a",
+        matchStatus: "MATCHED",
+        person: { name: { firstName: "  ", lastName: "x".repeat(130) } },
+        personId: "22222222-2222-4222-8222-222222222222",
+        processingStatus: null,
+        providerCallId: "opaque",
+        providerCallKey: "opaque-key",
+        status: "ANSWERED",
+      }],
+    },
+  });
+  worker["options"].outbox.save = async (_claimed, next) => { saved = next; };
+  await worker.processOne(Date.parse(job.createdAt) + CORRELATION_GRACE_MS + 1);
+  assert.equal(saved?.customerName, undefined);
+  assert.equal(saved?.customerLastName?.length, 120);
+  assert.equal(saved?.companyName?.length, 120);
+  assert.doesNotThrow(() => recordingJobSchema.parse(saved));
 });

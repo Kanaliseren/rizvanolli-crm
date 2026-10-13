@@ -55,3 +55,15 @@ test("enforces the one-hour duration limit from the PCM data size", () => {
   over.writeUInt32LE(64_000 * MAX_AUDIO_SECONDS + 4, 40);
   assert.throws(() => parsePcm16StereoWavHeader(over), /duration_limit/);
 });
+
+test("tells an empty recording apart from a malformed one and tolerates a trailing partial frame", async () => {
+  assert.throws(() => parsePcm16StereoWavHeader(wav(0)), /empty_audio_data/);
+  assert.throws(() => parsePcm16StereoWavHeader(wav(2)), /invalid_audio_data/);
+  // 64,002 bytes: one second of frames plus two stray bytes. The duration counts whole frames.
+  const unaligned = wav(64_002);
+  const validator = new WavValidator();
+  validator.resume();
+  await pipeline(Readable.from([unaligned]), validator);
+  assert.equal(validator.result.durationSeconds, 1);
+  assert.equal(validator.result.byteLength, unaligned.length);
+});

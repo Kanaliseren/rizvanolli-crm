@@ -5,6 +5,7 @@ import {
   matchPersonByExactPhone,
   type CompanyPhoneRecord,
   type PersonPhoneRecord,
+  type PhoneMatch,
 } from "./phone.js";
 
 const FIND_CALLS = `
@@ -53,6 +54,16 @@ query FindCompaniesForCallMatching($lastCursor: String, $limit: Int!) {
   }
 }`;
 
+const FIND_LINKED_CALLS = `
+query FindLinkedCallsForNumber($filter: CallFilterInput!, $limit: Int!, $lastCursor: String) {
+  calls(filter: $filter, first: $limit, after: $lastCursor, orderBy: [{ endedAt: DescNullsLast }]) {
+    edges { node { id providerCallKey personId companyId } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+/** More linked history than this is not read; the match then fails closed to no link. */
+const MAX_LINKED_HISTORY_PAGES = 5;
+
 const CREATE_CALL = `
 mutation CreateEasybellCall($input: CallCreateInput!) {
   createCall(data: $input) { id }
@@ -100,13 +111,20 @@ export class TwentyClient {
     );
     // A unique or ambiguous Person match is authoritative. Company matching is
     // only a fallback when no Person owns the exact normalized number.
-    const match = personMatch.matchStatus === "NO_MATCH"
+    let match = personMatch.matchStatus === "NO_MATCH"
       ? matchCompanyByExactPhone(
         envelope.externalPhoneE164,
         await this.loadCompanies(),
         this.options.defaultCountry,
       )
       : personMatch;
+    // When the phone fields decide nothing, an operator's earlier manual link of this exact
+    // number on a previous Call is the next best evidence. It is only used when every linked
+    // earlier Call agrees, so the connector still never guesses between contacts.
+    if (match.personId === null && (match.matchStatus === "NO_MATCH" || match.matchStatus === "AMBIGUOUS")) {
+      const learned = await this.matchByLinkedHistory(envelope.externalPhoneE164, envelope.providerCallKey, people);
+      if (learned) match = { ...learned, companyId: learned.companyId ?? match.companyId };
+    }
     const call: MatchedCall = { ...envelope, ...match };
     const existingId = existingIds[0];
     if (existingId) {
@@ -119,6 +137,61 @@ export class TwentyClient {
     });
     requireMutationId(data, "createCall");
     return "created";
+  }
+
+  private async matchByLinkedHistory(
+    externalPhoneE164: string | null,
+    providerCallKey: string,
+    people: PersonPhoneRecord[],
+  ): Promise<PhoneMatch | null> {
+    if (externalPhoneE164 === null) return null;
+    const personIds = new Set<string>();
+    const companyIds = new Set<string>();
+    let lastCursor: string | null = null;
+    const seenCursors = new Set<string>();
+    for (let page = 0; ; page += 1) {
+      if (page >= MAX_LINKED_HISTORY_PAGES) return null;
+      const data = await this.graphql(FIND_LINKED_CALLS, {
+        filter: {
+          and: [
+            { externalPhoneE164: { eq: externalPhoneE164 } },
+            // Only Calls the connector itself left unlinked carry an operator's link; a link on a
+            // MATCHED Call came from the phone fields and must not outlive a corrected number.
+            { matchStatus: { in: ["NO_MATCH", "AMBIGUOUS"] } },
+            { or: [{ personId: { is: "NOT_NULL" } }, { companyId: { is: "NOT_NULL" } }] },
+          ],
+        },
+        lastCursor,
+        limit: 60,
+      });
+      const connection = recordProperty(data, "calls");
+      for (const edge of arrayProperty(connection, "edges")) {
+        const node = recordProperty(edge, "node");
+        // The Call being re-synchronized must not vouch for itself.
+        if (nullableStringProperty(node, "providerCallKey") === providerCallKey) continue;
+        const personId = nullableStringProperty(node, "personId");
+        const companyId = nullableStringProperty(node, "companyId");
+        if (personId) personIds.add(personId);
+        else if (companyId) companyIds.add(companyId);
+      }
+      const pageInfo = recordProperty(connection, "pageInfo");
+      if (!booleanProperty(pageInfo, "hasNextPage")) break;
+      lastCursor = stringProperty(pageInfo, "endCursor");
+      if (seenCursors.has(lastCursor)) throw new TwentyRequestError("invalid_pagination", false);
+      seenCursors.add(lastCursor);
+    }
+    if (personIds.size === 1) {
+      const personId = [...personIds][0]!;
+      const person = people.find((candidate) => candidate.id === personId);
+      const companyId = person?.companyId ?? null;
+      // A company-only link to a different Company is disagreeing history, not corroboration.
+      if ([...companyIds].some((candidate) => candidate !== companyId)) return null;
+      return { companyId, matchStatus: "MATCHED", personId };
+    }
+    if (personIds.size === 0 && companyIds.size === 1) {
+      return { companyId: [...companyIds][0]!, matchStatus: "MATCHED", personId: null };
+    }
+    return null;
   }
 
   private async findCallIds(providerCallKey: string): Promise<string[]> {
