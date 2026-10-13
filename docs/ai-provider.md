@@ -13,6 +13,7 @@ Twenty server/worker
 
 - Keep `cliproxy` private. Do not add a Railway public domain or TCP proxy.
 - Keep `api-keys: []`. The private Railway network is the inbound trust boundary.
+- The committed `config.yaml` keeps the pre-v8 key layout on purpose. CLIProxyAPI v8 loads it unchanged (new-style keys win only when both spellings are present), the Codex OAuth document on the volume keeps its flat token fields, and `/v1/models` plus `/v1/chat/completions` with `response_format: json_schema` and `reasoning_effort` keep their contract. Migrate the YAML to the `config-version: 8` layout only as a separate reviewed change; never add example or upstream API keys.
 - Store the base64-encoded Codex OAuth document only in the sealed `CLIPROXY_AUTH_JSON_B64` Railway variable on `cliproxy`.
 - Mount a persistent Railway volume at `/root/.cli-proxy-api` so refreshed OAuth state survives deploys and restarts.
 - Do not set `OPENAI_API_KEY` or any CLIProxy API key on Twenty.
@@ -87,7 +88,7 @@ Since Twenty v2.40.0 users choose a five-stop model tier instead of a named mode
 }
 ```
 
-The `authType` marker is required because Twenty v2.41.0 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.41.0 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
+The `authType` marker is required because Twenty v2.46.0 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.46.0 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
 
 ## Upgrade from GPT-5.6 Sol
 
