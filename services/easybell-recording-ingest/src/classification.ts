@@ -29,6 +29,12 @@ export interface RecordingClassification {
 const GREETING_WORD_LIMIT = 12;
 /** Announcements and greetings are short loops; a longer other track means a person spoke. */
 const AUTOMATED_WORD_LIMIT = 70;
+/**
+ * With our employee silent, this few words on the other track is a greeting that was hung up on
+ * ("Ewoud Bleekemolen. Is op dit"), never a conversation. Personalised busy greetings are often
+ * cut off before the recognisable phrase because the caller hangs up at once.
+ */
+const SILENT_EMPLOYEE_FRAGMENT_WORDS = 6;
 
 /**
  * Network announcements: a stated unavailability, busy condition, or queue message. Each pattern
@@ -37,6 +43,8 @@ const AUTOMATED_WORD_LIMIT = 70;
 const NETWORK_PATTERNS: readonly RegExp[] = [
   /\b(op dit moment|momenteel|tijdelijk|helaas|nu)\s+niet\s+(bereikbaar|beschikbaar)\b/u,
   /\bis\s+(op dit moment\s+|momenteel\s+|nu\s+)?in gesprek\b/u,
+  // A busy greeting cut off by the caller hanging up: "… is op dit" / "… is op dit moment".
+  /\bis\s+op\s+dit(\s+moment)?\s*\.?\s*$/u,
   /\b(niet|geen)\s+(bereikbaar|beschikbaar|in gebruik|aangesloten|toegekend)\b/u,
   /\bniet\s+(worden\s+|kan\s+worden\s+)?bereikt\b/u,
   /\b(wordt|is)\s+(op dit moment\s+|momenteel\s+)?niet\s+(beantwoord|opgenomen)\b/u,
@@ -100,6 +108,7 @@ export function classifyRecording(
   const result = (kind: RecordingKind): RecordingClassification => ({ customerWords, employeeWords, kind });
 
   const customer = customerText.toLocaleLowerCase("nl-NL");
+  if (employeeWords === 0 && customerWords > 0 && customerWords <= SILENT_EMPLOYEE_FRAGMENT_WORDS) return result("ANNOUNCEMENT");
   const automatedLength = customerWords > 0 && customerWords <= AUTOMATED_WORD_LIMIT;
   const dialogue = DIALOGUE_MARKERS.some((pattern) => pattern.test(customer));
   if (!automatedLength || dialogue) return result("CONVERSATION");
@@ -127,6 +136,8 @@ export function nonConversationTitle(kind: Exclude<RecordingKind, "CONVERSATION"
   const lower = customerText.toLocaleLowerCase("nl-NL");
   if (/\bin gesprek\b|\bbusy\b|\banother call\b|\bbezet\b/u.test(lower)) return "Niet opgenomen: in gesprek";
   if (MAILBOX_PATTERNS.some((pattern) => pattern.test(lower))) return "Niet opgenomen: voicemail";
+  if (/\bis\s+op\s+dit(\s+moment)?\s*\.?\s*$/u.test(lower)) return "Niet opgenomen: in gesprek";
+  if (!NETWORK_PATTERNS.some((pattern) => pattern.test(lower))) return "Niet opgenomen: geen gesprek";
   return "Niet opgenomen: niet bereikbaar";
 }
 
