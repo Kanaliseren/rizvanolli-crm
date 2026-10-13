@@ -56,7 +56,11 @@ interface EndpointObservation {
 }
 
 interface LogicalCall {
+  /** Which AMI signals made the call count as answered; logged so false answers can be diagnosed. */
+  answerEvidence: Set<AnswerEvidence>;
   finalizeAt?: number;
+  /** Numeric Q.850 hangup causes seen on any leg (for example 16 normal clearing, 17 user busy). */
+  hangupCauses: Set<string>;
   lastEventAt: number;
   legs: Map<string, Leg>;
   linkedId: string;
@@ -66,12 +70,31 @@ interface LogicalCall {
   startedAt: number;
 }
 
+export type AnswerEvidence = "dial_answer" | "channel_up";
+
 export interface CorrelationFailure {
   category: "endpoint_mapping_failed";
   jobId: string;
 }
 
+/**
+ * Privacy-safe evidence behind one finalized classification. Contains no identities or numbers;
+ * it exists because a call the carrier answered only to play a busy announcement is otherwise
+ * indistinguishable from a conversation in the logs.
+ */
+export interface CallDiagnostics {
+  answerEvidence: AnswerEvidence[];
+  callStatus: FinalizedCallEnvelope["status"];
+  direction: CallDirection;
+  hangupCauses: string[];
+  jobId: string;
+  legs: number;
+  /** Seconds between the first answer and the last hangup; null when unanswered. */
+  talkSeconds: number | null;
+}
+
 export interface FinalizationBatch {
+  diagnostics: CallDiagnostics[];
   envelopes: FinalizedCallEnvelope[];
   failures: CorrelationFailure[];
 }
@@ -96,6 +119,8 @@ export class CallCorrelator {
     const existing = this.calls.get(linkedId);
     if (!existing && this.calls.size >= MAX_TRACKED_CALLS) this.removeOldestCall();
     const logicalCall: LogicalCall = existing ?? {
+      answerEvidence: new Set(),
+      hangupCauses: new Set(),
       lastEventAt: time,
       legs: new Map(),
       linkedId,
@@ -127,13 +152,16 @@ export class CallCorrelator {
 
   finalizeDue(now = Date.now()): FinalizationBatch {
     this.prune(now);
+    const diagnostics: CallDiagnostics[] = [];
     const envelopes: FinalizedCallEnvelope[] = [];
     const failures: CorrelationFailure[] = [];
     for (const [linkedId, logicalCall] of this.calls) {
       if (!logicalCall.finalizeAt || logicalCall.finalizeAt > now || !allTerminal(logicalCall)) continue;
       const jobId = providerCallKey(this.options.accountNamespace, linkedId);
       try {
-        envelopes.push(this.toEnvelope(logicalCall, jobId));
+        const envelope = this.toEnvelope(logicalCall, jobId);
+        envelopes.push(envelope);
+        diagnostics.push(toDiagnostics(logicalCall, envelope));
       } catch {
         failures.push({ category: "endpoint_mapping_failed", jobId });
       }
@@ -145,7 +173,7 @@ export class CallCorrelator {
         this.finalized.delete(oldest);
       }
     }
-    return { envelopes, failures };
+    return { diagnostics, envelopes, failures };
   }
 
   /** An AMI observation gap makes every in-flight classification unsafe. */
@@ -209,12 +237,19 @@ export class CallCorrelator {
     time: number,
   ): void {
     if (event === "DialBegin") logicalCall.observedDialBegin = true;
-    if (event === "Hangup" && uniqueId) markTerminal(logicalCall, uniqueId, time);
+    if (event === "Hangup" && uniqueId) {
+      markTerminal(logicalCall, uniqueId, time);
+      const cause = clean(amiValue(frame, "Cause"));
+      if (cause && /^\d{1,3}$/.test(cause)) logicalCall.hangupCauses.add(cause);
+    }
 
     if (event === "DialEnd") {
       const status = clean(amiValue(frame, "DialStatus"))?.toUpperCase();
       const dialedLeg = destinationUniqueId ?? uniqueId;
-      if (status === "ANSWER" && dialedLeg) markAnswered(logicalCall, dialedLeg, time);
+      if (status === "ANSWER" && dialedLeg) {
+        markAnswered(logicalCall, dialedLeg, time);
+        logicalCall.answerEvidence.add("dial_answer");
+      }
       if (status && TERMINAL_DIAL_STATUSES.has(status) && dialedLeg) {
         markTerminal(logicalCall, dialedLeg, time);
       }
@@ -224,6 +259,7 @@ export class CallCorrelator {
     const stateNumber = clean(amiValue(frame, "ChannelState"));
     if (event === "Newstate" && uniqueId && (state === "up" || stateNumber === "6")) {
       markAnswered(logicalCall, uniqueId, time);
+      logicalCall.answerEvidence.add("channel_up");
     }
   }
 
@@ -285,6 +321,21 @@ export class CallCorrelator {
     }
     if (oldest) this.calls.delete(oldest.linkedId);
   }
+}
+
+function toDiagnostics(logicalCall: LogicalCall, envelope: FinalizedCallEnvelope): CallDiagnostics {
+  const talkSeconds = envelope.answeredAt === null
+    ? null
+    : Math.max(0, Math.round((Date.parse(envelope.endedAt) - Date.parse(envelope.answeredAt)) / 100) / 10);
+  return {
+    answerEvidence: [...logicalCall.answerEvidence].sort(),
+    callStatus: envelope.status,
+    direction: envelope.direction,
+    hangupCauses: [...logicalCall.hangupCauses].sort(),
+    jobId: envelope.providerCallKey,
+    legs: logicalCall.legs.size,
+    talkSeconds,
+  };
 }
 
 export function providerCallKey(accountNamespace: string, linkedId: string): string {

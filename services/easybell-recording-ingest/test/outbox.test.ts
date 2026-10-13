@@ -22,10 +22,14 @@ class FakeRedis {
   evalResults: unknown[] = [];
   evalScripts: string[] = [];
   getValue: string | null = null;
+  setCalls: unknown[][] = [];
+  setResult: "OK" | null = "OK";
+  waitAofCalls = 0;
   async ping() { return "PONG"; }
   async config(_command: string, name: string) { return [name, name === "appendonly" ? "yes" : "noeviction"]; }
-  async call() { return [1, 0]; }
+  async call() { this.waitAofCalls += 1; return [1, 0]; }
   async get() { return this.getValue; }
+  async set(...args: unknown[]) { this.setCalls.push(args); return this.setResult; }
   async zrange() { return [id]; }
   async eval(script: string) {
     this.evalScripts.push(script);
@@ -71,4 +75,21 @@ test("operator retry resumes a retained failed job through a CAS transition", as
   const outbox = new RecordingOutbox(redis);
   await outbox.retryFailed(id, Date.parse(job.createdAt) + 1_000);
   assert.match(redis.evalScripts[0] ?? "", /current\.stage ~= 'FAILED'/);
+});
+
+test("reserves a Call for exactly one job, durably, and keeps it for that job's retries", async () => {
+  const redis = new FakeRedis();
+  const outbox = new RecordingOutbox(redis as never);
+  assert.equal(await outbox.reserveCall("11111111-1111-4111-8111-111111111111", id), true);
+  const [reservationKey, owner, ...options] = redis.setCalls[0] ?? [];
+  assert.match(String(reservationKey), /:call:11111111-1111-4111-8111-111111111111$/);
+  assert.equal(owner, id);
+  assert.deepEqual(options, ["EX", 7 * 24 * 60 * 60, "NX"]);
+  assert.equal(redis.waitAofCalls, 1);
+
+  redis.setResult = null;
+  redis.getValue = id;
+  assert.equal(await outbox.reserveCall("11111111-1111-4111-8111-111111111111", id), true);
+  redis.getValue = "b".repeat(64);
+  assert.equal(await outbox.reserveCall("11111111-1111-4111-8111-111111111111", id), false);
 });

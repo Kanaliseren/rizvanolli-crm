@@ -108,6 +108,9 @@ if (config.callSyncEnabled) {
             status: "discarded",
           });
         }
+        for (const diagnostics of batch.diagnostics) {
+          logEvent({ ...diagnostics, event: "call_finalized", status: "classified" });
+        }
         for (const envelope of batch.envelopes) {
           pendingAdmissions.set(envelope.providerCallKey, envelope);
         }

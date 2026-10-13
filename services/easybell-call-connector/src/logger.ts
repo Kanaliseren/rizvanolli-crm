@@ -1,14 +1,20 @@
 const allowedFields = new Set([
+  "answerEvidence",
   "attempt",
   "authenticated",
+  "callStatus",
   "category",
   "connected",
+  "direction",
   "durationMs",
   "event",
+  "hangupCauses",
   "jobId",
+  "legs",
   "port",
   "signal",
   "status",
+  "talkSeconds",
 ]);
 
 export function logEvent(

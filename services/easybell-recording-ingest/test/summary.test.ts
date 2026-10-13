@@ -149,5 +149,5 @@ test("bounds CLIProxy output and sends a stable advisory request key", async () 
   assert.equal(body?.max_completion_tokens, 4_000);
   assert.equal(idempotencyKey, "opaque:summary:v2");
   const user = (body?.messages as Array<{ role: string; content: string }>).find((m) => m.role === "user");
-  assert.match(user?.content ?? "", /MEDEWERKER_LABEL=Nand\nKLANT_LABEL=Derk\nBEGIN_TRANSCRIPT_DATA/);
+  assert.match(user?.content ?? "", /MEDEWERKER_LABEL=Nand\nKLANT_LABEL=Derk\nKLANT_CRM_NAAM=onbekend\nKLANT_CRM_BEDRIJF=onbekend\nBEGIN_TRANSCRIPT_DATA/);
 });

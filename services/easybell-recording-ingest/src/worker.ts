@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { channelText, classifyRecording, nonConversationTitle } from "./classification.js";
 import { correlateCall } from "./correlation.js";
 import type { Config } from "./config.js";
 import { DeepgramSubmitError, type DeepgramClient } from "./deepgram.js";
@@ -7,13 +8,22 @@ import { logEvent } from "./logger.js";
 import { LEASE_MS, type ClaimedJob, type RecordingOutbox } from "./outbox.js";
 import { ProviderError, withRetries } from "./retry.js";
 import type { AudioStorage } from "./storage.js";
-import { renderSummary, type Summarizer } from "./summary.js";
+import { renderSummary, type CallSummary, type Summarizer } from "./summary.js";
 import { renderTranscript, type SpeakerLabels } from "./transcript.js";
 import type { TwentyClient } from "./twenty.js";
 
 const MAX_ATTEMPTS = 12;
 const MAX_RETRY_AGE_MS = 6 * 24 * 60 * 60_000;
 const CALLBACK_WAIT_MS = 30 * 60_000;
+/**
+ * The Easybell app uploads a recording about three seconds after the call ends, while the AMI
+ * connector only creates the Call after its quiet period plus delivery (observed eight to ten
+ * seconds). Correlating before the Call exists made an older short Call the only candidate, so
+ * the first correlation attempt waits long enough for the connector to catch up.
+ */
+export const CORRELATION_GRACE_MS = 25_000;
+/** Names the recogniser otherwise mangles in nearly every call; sent alongside the domain terms. */
+const BRAND_KEYTERMS = ["Vlair", "Nand", "Dren"] as const;
 
 export class RecordingWorker {
   running = false;
@@ -92,6 +102,7 @@ export class RecordingWorker {
     const job = claimed.job;
     switch (job.stage) {
       case "UPLOADED": {
+        if (Date.parse(job.createdAt) + CORRELATION_GRACE_MS > now) return job;
         // Resolve the extension list from live configuration rather than the persisted job so a
         // retry after widening an employee's extensions can still find the Call.
         const extensions = this.options.config.endpoints.find((endpoint) => endpoint.name === job.endpointName)?.extensions
@@ -102,15 +113,26 @@ export class RecordingWorker {
         );
         const match = correlateCall(candidates, { durationSeconds: job.durationSeconds, extensions, uploadedAt: job.createdAt });
         if (!match) throw new ProviderError("call_not_uniquely_correlated", true);
-        await withRetries(() => this.options.twenty.markProcessingStatus(match.id, "UPLOADED"), providerRetryOptions);
-        const customerName = match.person?.name?.firstName?.trim();
+        // Ownership is taken durably in Redis first; a second upload that selected the same Call
+        // retries and no longer sees it once this job has marked it. The Call is marked in Twenty
+        // only from the TRANSCRIBING stage, after this job's callId is durably saved, so a lost
+        // save cannot leave a claimed Call that its own retry would then exclude.
+        if (!(await this.options.outbox.reserveCall(match.id, id))) throw new ProviderError("call_reserved_by_other_job", true);
+        const customerName = boundedName(match.person?.name?.firstName);
+        const customerLastName = boundedName(match.person?.name?.lastName);
+        const companyName = boundedName(match.company?.name);
+        // The Call id is an opaque CRM identifier; logging it lets an operator audit which upload
+        // enriched which Call after the job itself has been deleted.
+        this.log({ callId: match.id, event: "call_correlated", jobId: id, status: "matched" });
         return {
           ...job,
           attempt: 0,
           callEndedAt: match.endedAt,
           callId: match.id,
           ...(match.companyId ? { companyId: match.companyId } : {}),
+          ...(companyName ? { companyName } : {}),
           ...(customerName ? { customerName } : {}),
+          ...(customerLastName ? { customerLastName } : {}),
           ...(match.personId ? { personId: match.personId } : {}),
           stage: "TRANSCRIBING",
         };
@@ -127,9 +149,16 @@ export class RecordingWorker {
           createHmac("sha256", this.options.config.deepgramCallbackToken).update(id).digest("hex"),
         );
         try {
+          const keyterms = [
+            ...BRAND_KEYTERMS,
+            job.customerName,
+            job.customerLastName,
+            job.customerName && job.customerLastName ? `${job.customerName} ${job.customerLastName}` : undefined,
+            job.companyName,
+          ];
           const requestId = await withRetries(async () => {
             const body = await this.options.storage.getBody(job.key, job.versionId);
-            return this.options.deepgram.submit(body, callback.toString());
+            return this.options.deepgram.submit(body, callback.toString(), keyterms);
           }, { ...providerRetryOptions, attempts: 1 });
           return {
             ...job,
@@ -179,12 +208,32 @@ export class RecordingWorker {
         if (!job.callId || !job.callEndedAt || !job.turns || this.options.config.employeeChannelIndex === undefined) {
           throw new ProviderError("channel_mapping_unavailable", false);
         }
+        const employeeChannel = this.options.config.employeeChannelIndex;
+        const classification = classifyRecording(job.turns, employeeChannel);
+        this.log({ ...classification, event: "recording_classified", jobId: id, status: classification.kind.toLowerCase() });
+        if (classification.kind !== "CONVERSATION") {
+          const kind = classification.kind;
+          const customerText = channelText(job.turns, employeeChannel === 0 ? 1 : 0);
+          const transcript = renderTranscript(job.turns, employeeChannel, {
+            customer: kind === "VOICEMAIL_LEFT" ? "Voicemail" : "Automatische melding",
+            employee: speakerLabels(job).employee ?? "Medewerker",
+          });
+          await withRetries(
+            () => this.options.twenty.completeNonConversation(job.callId!, { kind, title: nonConversationTitle(kind, customerText), transcript }),
+            providerRetryOptions,
+          );
+          return { ...job, attempt: 0, stage: "DELETING_AUDIO" };
+        }
         await withRetries(() => this.options.twenty.markProcessingStatus(job.callId!, "SUMMARIZING"), providerRetryOptions);
         const speakers = speakerLabels(job);
-        const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakers);
+        // The model sees the linked contact as context, not as the speaker label, so it can tell a
+        // receptionist or colleague apart from the contact instead of inheriting a wrong name.
+        const transcript = renderTranscript(job.turns, employeeChannel, { customer: "Gesprekspartner", employee: speakers.employee ?? "Medewerker" });
         await this.options.outbox.checkpoint(claimed, { ...job, stage: "SUMMARY_IN_FLIGHT" });
-        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v2`, {
-          customer: speakers.customer ?? "Klant",
+        const summary = await this.options.summarizer.summarize(transcript, job.callEndedAt, `${id}:summary:v3`, {
+          customer: "Gesprekspartner",
+          ...(job.companyName ? { customerCompany: job.companyName } : {}),
+          ...(job.customerName ? { customerFullName: [job.customerName, job.customerLastName].filter(Boolean).join(" ") } : {}),
           employee: speakers.employee ?? "Medewerker",
         });
         return { ...claimed.job, attempt: 0, stage: "UPDATING_TWENTY", summary };
@@ -192,10 +241,10 @@ export class RecordingWorker {
       case "SUMMARY_IN_FLIGHT":
         throw new ProviderError("cliproxy_result_unconfirmed", false);
       case "UPDATING_TWENTY": {
-        if (!job.callId || !job.turns || !job.summary || this.options.config.employeeChannelIndex === undefined) {
+        if (!job.callId || !job.callEndedAt || !job.turns || !job.summary || this.options.config.employeeChannelIndex === undefined) {
           throw new ProviderError("incomplete_job", false);
         }
-        const speakers = speakerLabels(job);
+        const speakers = speakerLabels(job, job.summary);
         const transcript = renderTranscript(job.turns, this.options.config.employeeChannelIndex, speakers);
         await withRetries(
           () => this.options.twenty.complete(job.callId!, transcript, job.summary!, renderSummary(job.summary!), speakers),
@@ -205,6 +254,7 @@ export class RecordingWorker {
           const assigneeId = this.options.config.endpoints.find((endpoint) => endpoint.name === job.endpointName)?.workspaceMemberId;
           const created = await withRetries(() => this.options.twenty.createFollowUpTasks({
             ...(assigneeId ? { assigneeId } : {}),
+            callEndedAt: job.callEndedAt!,
             callId: job.callId!,
             callTitle: job.summary!.title,
             companyId: job.companyId ?? null,
@@ -250,6 +300,7 @@ export class RecordingWorker {
 }
 
 function nextAttemptAt(job: RecordingJob, now: number): number {
+  if (job.stage === "UPLOADED") return Math.max(now, Date.parse(job.createdAt) + CORRELATION_GRACE_MS);
   if (job.stage === "AWAITING_CHANNEL_MAPPING") return now + 60_000;
   if (job.stage === "AWAITING_TRANSCRIPT") return Math.min(Date.parse(job.callbackDeadlineAt ?? ""), now + 30_000);
   return now;
@@ -261,15 +312,32 @@ const providerRetryOptions = {
   isRetryable: (error: unknown): boolean => !(error instanceof ProviderError) || error.retryable,
 };
 
+/** CRM names are optional recogniser context; keep them inside the persisted job's bounds. */
+function boundedName(value: string | null | undefined): string | undefined {
+  const trimmed = value?.replace(/\s+/gu, " ").trim().slice(0, 120);
+  return trimmed ? trimmed : undefined;
+}
+
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
 const EMPLOYEE_NAMES: Record<RecordingJob["endpointName"], string> = { dren: "Dren", nand: "Nand" };
 
-function speakerLabels(job: Pick<RecordingJob, "customerName" | "endpointName">): SpeakerLabels {
+/**
+ * Transcript labels: the employee by upload token, the other party by the linked contact's first
+ * name, unless the summary established that someone else (receptionist, colleague) was speaking.
+ */
+function speakerLabels(
+  job: Pick<RecordingJob, "customerName" | "endpointName">,
+  summary?: Pick<CallSummary, "gesprekspartner" | "gesprekspartnerIsContact">,
+): SpeakerLabels {
+  const spokeWithSomeoneElse = summary?.gesprekspartnerIsContact === false;
+  // Someone other than the contact answered: use their name, or a neutral label when the
+  // transcript never gave one. The contact's name must not label a stranger's words.
+  const customer = spokeWithSomeoneElse ? summary.gesprekspartner ?? "Gesprekspartner" : job.customerName;
   return {
     employee: EMPLOYEE_NAMES[job.endpointName],
-    ...(job.customerName ? { customer: job.customerName } : {}),
+    ...(customer ? { customer } : {}),
   };
 }

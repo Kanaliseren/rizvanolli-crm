@@ -216,6 +216,9 @@ test("creates one linked Task per owned action item, earliest deadline first", a
       const request = JSON.parse(String(init?.body)) as GraphqlRequest;
       requests.push(request);
       if (/FindRecordingCallTaskTargets/.test(request.query)) return response({ taskTargets: { edges: [] } });
+      if (/FindOpenRecordingTasksForPerson/.test(request.query)) {
+        return response({ taskTargets: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } });
+      }
       if (/createTask\(/.test(request.query)) {
         taskCounter += 1;
         return response({ createTask: { id: `4444444${taskCounter}-4444-4444-8444-444444444444` } });
@@ -225,6 +228,7 @@ test("creates one linked Task per owned action item, earliest deadline first", a
   });
   const created = await client.createFollowUpTasks({
     assigneeId: personId,
+    callEndedAt: "2026-09-17T14:00:00.000Z",
     callId: uuid,
     callTitle: "AI-documentverzameling voor taxaties",
     companyId,
@@ -244,7 +248,9 @@ test("creates one linked Task per owned action item, earliest deadline first", a
   assert.match((tasks[1]?.bodyV2 as { markdown: string }).markdown, /## Gespreksnotities/);
   assert.match((tasks[1]?.bodyV2 as { markdown: string }).markdown, /Deadline: dinsdag 22 september 2026\./);
   assert.equal(tasks[2]?.title, "Controleren (Emiel): Emiel leest de informatie");
-  assert.equal(tasks[2]?.dueAt, null);
+  // No agreed moment: a customer promise is checked three business days after the Thursday call.
+  assert.equal(tasks[2]?.dueAt, "2026-09-22T07:00:00.000Z");
+  assert.match((tasks[2]?.bodyV2 as { markdown: string }).markdown, /Geen deadline afgesproken; herinnering op dinsdag 22 september 2026\./);
   assert.match((tasks[2]?.bodyV2 as { markdown: string }).markdown, /## Toezegging van de klant/);
   assert.match((tasks[2]?.bodyV2 as { markdown: string }).markdown, /Controleer of dit is gebeurd/);
   const targets = requests.filter((request) => /createTaskTarget\(/.test(request.query)).map((request) => request.variables.input as Record<string, unknown>);
@@ -293,4 +299,101 @@ test("renders task titles and bodies without a customer name", () => {
   const item = followUpSummary.actiepunten[2]!;
   assert.equal(renderTaskTitle(item, {}), "E-mail: Nand stuurt informatie per e-mail");
   assert.match(renderTaskBody({ ...item, deadline: null, preparation: null }, { callTitle: "Gesprek", employeeName: "Nand" }), /Geen deadline afgesproken\./);
+});
+
+function taskClient(
+  pages: Array<Array<{ status: string; title: string }>>,
+  requests: GraphqlRequest[],
+): TwentyClient {
+  let taskCounter = 0;
+  return new TwentyClient({
+    apiKey: "test-key",
+    baseUrl: "https://crm.example.invalid",
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(String(init?.body)) as GraphqlRequest;
+      requests.push(request);
+      if (/FindRecordingCallTaskTargets/.test(request.query)) return response({ taskTargets: { edges: [] } });
+      if (/FindOpenRecordingTasksForPerson/.test(request.query)) {
+        const index = request.variables.lastCursor ? Number(String(request.variables.lastCursor).slice(5)) : 0;
+        const page = pages[index] ?? [];
+        return response({ taskTargets: {
+          edges: page.map((task) => ({ node: { id: uuid, task } })),
+          pageInfo: { hasNextPage: index + 1 < pages.length, endCursor: index + 1 < pages.length ? `page-${index + 1}` : null },
+        } });
+      }
+      if (/createTask\(/.test(request.query)) {
+        taskCounter += 1;
+        return response({ createTask: { id: `4444444${taskCounter}-4444-4444-8444-444444444444` } });
+      }
+      return response({ createTaskTarget: { id: "55555555-5555-4555-8555-555555555555" } });
+    },
+  });
+}
+
+const dedupeContext = {
+  callEndedAt: "2026-09-17T14:00:00.000Z",
+  callId: uuid,
+  callTitle: "Vervolg",
+  companyId: null,
+  customerName: "Emiel",
+  employeeName: "Nand",
+  personId,
+};
+
+test("skips a Task whose title is already open for the Person on a later page", async () => {
+  const requests: GraphqlRequest[] = [];
+  const existing = followUpSummary.actiepunten.slice(0, 1);
+  const openTitle = renderTaskTitle(existing[0]!, dedupeContext);
+  const client = taskClient([
+    Array.from({ length: 60 }, (_, index) => ({ status: "DONE", title: `oud ${index}` })),
+    [{ status: "TODO", title: openTitle }],
+  ], requests);
+  const created = await client.createFollowUpTasks(dedupeContext, { ...followUpSummary, actiepunten: existing });
+  assert.equal(created, 0);
+  assert.equal(requests.filter((request) => /FindOpenRecordingTasksForPerson/.test(request.query)).length, 2);
+  assert.equal(requests.some((request) => /createTask\(/.test(request.query)), false);
+});
+
+test("creates one Task when a summary repeats the same action item", async () => {
+  const requests: GraphqlRequest[] = [];
+  const item = followUpSummary.actiepunten[0]!;
+  const client = taskClient([[]], requests);
+  const created = await client.createFollowUpTasks(dedupeContext, { ...followUpSummary, actiepunten: [item, { ...item }] });
+  assert.equal(created, 1);
+  assert.equal(requests.filter((request) => /createTask\(/.test(request.query)).length, 1);
+});
+
+test("a completed Task with the same title does not block a new one", async () => {
+  const requests: GraphqlRequest[] = [];
+  const item = followUpSummary.actiepunten[0]!;
+  const client = taskClient([[{ status: "DONE", title: renderTaskTitle(item, dedupeContext) }]], requests);
+  assert.equal(await client.createFollowUpTasks(dedupeContext, { ...followUpSummary, actiepunten: [item] }), 1);
+});
+
+test("records a non-conversation as an unanswered Call with a neutral transcript and no model fields", async () => {
+  let input: Record<string, unknown> | undefined;
+  const client = new TwentyClient({
+    apiKey: "test-key",
+    baseUrl: "https://crm.example.invalid",
+    fetchImpl: async (_url, init) => {
+      const request = JSON.parse(String(init?.body)) as GraphqlRequest;
+      input = request.variables.input as Record<string, unknown>;
+      assert.equal(request.variables.id, uuid);
+      return response({ updateCall: { id: uuid } });
+    },
+  });
+  await client.completeNonConversation(uuid, {
+    kind: "ANNOUNCEMENT",
+    title: "Niet opgenomen: in gesprek",
+    transcript: "[00:00:01] Automatische melding: is op dit moment in gesprek.",
+  });
+  assert.equal(input?.status, "UNANSWERED");
+  assert.equal(input?.processingStatus, "COMPLETE");
+  assert.equal(input?.name, "Niet opgenomen: in gesprek");
+  assert.equal(input?.followUpAt, null);
+  assert.equal(input?.nextAction, "Niet bereikt; opnieuw bellen.");
+  assert.deepEqual(input?.transcript, { markdown: "[00:00:01] Automatische melding: is op dit moment in gesprek." });
+  assert.match((input?.summary as { markdown: string }).markdown, /^## Niet opgenomen/);
+  assert.equal("outcome" in (input ?? {}), false);
+  assert.equal("language" in (input ?? {}), false);
 });

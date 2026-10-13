@@ -123,7 +123,7 @@ redis.call('ZADD', KEYS[2], ARGV[5], ARGV[4])
 return 'QUEUED'
 `;
 
-type RedisClient = Pick<Redis, "call" | "config" | "eval" | "get" | "ping" | "zrange">;
+type RedisClient = Pick<Redis, "call" | "config" | "eval" | "get" | "ping" | "set" | "zrange">;
 
 export interface ClaimedJob {
   id: string;
@@ -280,6 +280,22 @@ export class RecordingOutbox {
     );
     if (result !== "FAILED") throw new Error(`Failure checkpoint refused: ${String(result)}`);
     await this.durableWrite();
+  }
+
+  /**
+   * Durable per-Call ownership. Two uploads can select the same unclaimed Call before either has
+   * marked it in Twenty; the first job to reserve the Call id here owns it for the retention
+   * window, and a retry of that same job keeps its reservation.
+   */
+  async reserveCall(callId: string, jobId: string): Promise<boolean> {
+    assertId(jobId);
+    const reservationKey = key("call", callId);
+    const result = await this.redis.set(reservationKey, jobId, "EX", RETENTION_SECONDS, "NX");
+    if (result === "OK") {
+      await this.durableWrite();
+      return true;
+    }
+    return (await this.redis.get(reservationKey)) === jobId;
   }
 
   async get(id: string): Promise<RecordingJob | null> {
