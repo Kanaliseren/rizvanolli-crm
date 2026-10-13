@@ -150,3 +150,14 @@ test("a formal greeting marks a live reply even when it quotes network wording",
   ];
   assert.equal(classifyRecording(turns, 0).kind, "CONVERSATION");
 });
+
+test("a greeting cut off by an immediate hang-up, with the employee silent, is not a conversation", () => {
+  const truncated = [turn(1, 1, "Maurizio Hessels. Is op dit")];
+  assert.equal(classifyRecording(truncated, 0).kind, "ANNOUNCEMENT");
+  assert.equal(nonConversationTitle("ANNOUNCEMENT", truncated[0]!.text), "Niet opgenomen: in gesprek");
+  const garbled = [turn(1, 2, "Eeluit bleek een molen.")];
+  assert.equal(classifyRecording(garbled, 0).kind, "ANNOUNCEMENT");
+  assert.equal(nonConversationTitle("ANNOUNCEMENT", garbled[0]!.text), "Niet opgenomen: geen gesprek");
+  // The same few words with any employee speech remain a conversation.
+  assert.equal(classifyRecording([...garbled, turn(0, 3, "Hoi, met Nand.")], 0).kind, "CONVERSATION");
+});
