@@ -100,7 +100,7 @@ if grep -Fq 'patch-rfc9207' "$server_dockerfile"; then
   fail 'Twenty v2.40.0+ emits the RFC 9207 issuer natively; the legacy patch must not be reapplied'
 fi
 
-expected_node_image='node:24.21.0-slim@sha256:2fe369e969550cde8e867afc3fe370b260140cab4a23d467074295b42163d553'
+expected_node_image='node:24.21.0-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
 grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
