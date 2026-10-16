@@ -100,7 +100,7 @@ if grep -Fq 'patch-rfc9207' "$server_dockerfile"; then
   fail 'Twenty v2.40.0+ emits the RFC 9207 issuer natively; the legacy patch must not be reapplied'
 fi
 
-expected_node_image='node:24.21.0-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20'
+expected_node_image='node:24.22.0-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5'
 bridge_image="$(awk '$1 == "FROM" { print $2 }' "$bridge_dockerfile")"
 [[ "$bridge_image" == "$expected_node_image" ]] || fail 'email bridge image is not the approved pinned release'
 grep -Fq 'CMD ["node", "src/index.js"]' "$bridge_dockerfile" || fail 'email bridge command is not explicit'
@@ -117,7 +117,7 @@ inbox_connector_images="$(awk '$1 == "FROM" { print $2 }' "$inbox_connector_dock
 [[ "$inbox_connector_images" == "$expected_node_image" ]] || fail 'email inbox connector image is not the approved pinned release'
 grep -Fq 'CMD ["node", "dist/index.js"]' "$inbox_connector_dockerfile" || fail 'email inbox connector command is not explicit'
 
-expected_cliproxy_image='eceasy/cli-proxy-api:v8.0.27@sha256:b7cf456bf6ef7f6489f18144e7cc166dbb8b2e5f46d6ee8881a321aaea563730'
+expected_cliproxy_image='eceasy/cli-proxy-api:v8.0.31@sha256:db1812ea5fc703ae228ef53e75e03f502211a2c9194cc2e8152000d4b974da74'
 cliproxy_image="$(awk '$1 == "FROM" { print $2 }' "$cliproxy_dockerfile")"
 [[ "$cliproxy_image" == "$expected_cliproxy_image" ]] || fail 'CLIProxyAPI image is not the approved pinned release'
 grep -Fq 'api-keys: []' "$cliproxy_root/config.yaml" || fail 'CLIProxyAPI must not require an inbound API key'
