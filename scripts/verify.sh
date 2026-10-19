@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-expected_image='twentycrm/twenty:v2.47.0@sha256:9ad70398e4a3577ae3060fa3fcfbf160f130e056218b6a30adb65cf057bcc5b1'
+expected_image='twentycrm/twenty:v2.49.0@sha256:80e1b33b0b4b9dc292e776c64c320be2ae9467677ce639ba9bde1cffca68a3b0'
 server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
@@ -182,7 +182,7 @@ for redis_setting in \
   grep -Fq -- "$redis_setting" "$repo_root/docs/bootstrap.md" || fail "missing Redis runtime setting: $redis_setting"
 done
 
-expected_source_path='/blob/twenty/v2.47.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
+expected_source_path='/blob/twenty/v2.49.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
 for evidence_doc in "$repo_root/README.md" "$repo_root/docs/bootstrap.md"; do
   grep -Fq "$expected_source_path" "$evidence_doc" || fail "invalid tagged Twenty source link in ${evidence_doc#"$repo_root/"}"
 done
