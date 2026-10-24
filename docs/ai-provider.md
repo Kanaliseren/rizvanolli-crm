@@ -88,7 +88,7 @@ Since Twenty v2.40.0 users choose a five-stop model tier instead of a named mode
 }
 ```
 
-The `authType` marker is required because Twenty v2.47.0 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.47.0 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
+The `authType` marker is required because Twenty v2.50.1 does not register a base-URL-only provider. It does not add an API key or Authorization header; the OpenAI-compatible provider factory receives no `apiKey` value. Twenty v2.50.1 does not expose a dynamic reasoning-effort control for OpenAI-compatible providers, so CLIProxy aliases the same upstream model once per supported effort. `IS_CONFIG_VARIABLES_IN_DB_ENABLED=false` remains unchanged, so these settings belong in Railway variables rather than the admin-panel mutation.
 
 ## Upgrade from GPT-5.6 Sol
 
