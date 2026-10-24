@@ -1,0 +1,68 @@
+version: 2
+updates:
+- package-ecosystem: npm
+  directories:
+  - /apps/twenty-email-inbox
+  - /scripts
+  - /services/easybell-call-connector
+  - /services/easybell-recording-ingest
+  - /services/email-bridge
+  - /services/email-inbox-connector
+  schedule:
+    interval: weekly
+    day: monday
+    time: 09:00
+    timezone: Europe/Amsterdam
+  open-pull-requests-limit: 5
+  cooldown:
+    default-days: 7
+    semver-patch-days: 3
+  groups:
+    minor-and-patch:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+      - patch
+- package-ecosystem: docker
+  directories:
+  - /services/cliproxy
+  - /services/easybell-call-connector
+  - /services/easybell-recording-ingest
+  - /services/email-bridge
+  - /services/email-inbox-connector
+  - /services/server
+  - /services/worker
+  schedule:
+    interval: weekly
+    day: monday
+    time: 09:00
+    timezone: Europe/Amsterdam
+  open-pull-requests-limit: 5
+  cooldown:
+    default-days: 7
+  groups:
+    minor-and-patch:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+      - patch
+- package-ecosystem: github-actions
+  directories:
+  - /
+  schedule:
+    interval: weekly
+    day: monday
+    time: 09:00
+    timezone: Europe/Amsterdam
+  open-pull-requests-limit: 5
+  cooldown:
+    default-days: 7
+  groups:
+    minor-and-patch:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+      - patch
