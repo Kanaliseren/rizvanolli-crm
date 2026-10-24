@@ -1,4 +1,4 @@
-FROM eceasy/cli-proxy-api:v8.0.31@sha256:db1812ea5fc703ae228ef53e75e03f502211a2c9194cc2e8152000d4b974da74
+FROM eceasy/cli-proxy-api:v8.0.41@sha256:b0fe699ae1aea9e8bb7c0525080f702957b96f178a686bd45d0bd749bf3cd156
 
 COPY config.yaml /CLIProxyAPI/config.yaml
 COPY entrypoint.sh /CLIProxyAPI/entrypoint.sh
