@@ -39,6 +39,9 @@ updates:
     time: 09:00
     timezone: Europe/Amsterdam
   open-pull-requests-limit: 5
+  # Twenty upgrades run DB migrations and follow docs/upgrades.md (scripts/update-twenty.py).
+  ignore:
+  - dependency-name: twentycrm/twenty
   cooldown:
     default-days: 7
   groups:
