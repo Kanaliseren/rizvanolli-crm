@@ -75,6 +75,34 @@ test("rejects sender spoofing and header-envelope conflicts", async () => {
   );
 });
 
+for (const { to, recipient, expectedTo } of [
+  {
+    to: "Victim (x(y) <attacker@example.net>) <visible@example.com>",
+    recipient: "visible@example.com",
+    expectedTo: '"Victim" <visible@example.com>',
+  },
+  {
+    to: "G: (a; <attacker@example.net>) <visible@example.com>;",
+    recipient: "visible@example.com",
+    expectedTo: "visible@example.com",
+  },
+  {
+    to: '<"a@attacker.example>"@example.com>',
+    recipient: '"a@attacker.example>"@example.com',
+    expectedTo: '"a@attacker.example>"@example.com',
+  },
+]) {
+  test(`preserves the recipient in ${to}`, async () => {
+    const result = await parseMessage({
+      config,
+      envelopeFrom: "accounts@mail.vlair.ai",
+      envelopeRecipients: [recipient, "copy@example.com"],
+      raw: message({ to }),
+    });
+    assert.deepEqual(JSON.parse(result.payloadJson).to, [expectedTo]);
+  });
+}
+
 test("maps attachments without forwarding arbitrary headers", async () => {
   const raw = Buffer.from(
     [
