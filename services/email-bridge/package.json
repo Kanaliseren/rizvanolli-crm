@@ -13,11 +13,11 @@
   },
   "dependencies": {
     "ioredis": "6.0.0",
-    "mailparser": "3.9.43",
-    "smtp-server": "3.19.24"
+    "mailparser": "3.9.47",
+    "smtp-server": "3.20.2"
   },
   "devDependencies": {
-    "nodemailer": "10.1.4"
+    "nodemailer": "10.1.7"
   },
   "overrides": {
     "deepmerge-ts": "8.0.2"
