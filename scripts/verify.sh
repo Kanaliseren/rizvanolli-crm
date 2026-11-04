@@ -434,9 +434,9 @@ for required_inbox_contract in \
 done
 grep -Fq 'FORCE_RECONCILE` is unset' "$inbox_runbook" || \
   fail 'email inbox runbook must check force authorization after Redis loss'
-grep -Fq '"twenty-sdk": "2.50.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-sdk": "2.55.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app twenty-sdk pin is not the approved server-family release'
-grep -Fq '"twenty-client-sdk": "2.50.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-client-sdk": "2.55.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app client SDK pin is not the approved server-family release'
 grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
   fail 'email inbox app manifest must define the application explicitly'
@@ -463,10 +463,31 @@ grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
 (cd "$inbox_app_root" && npm run typecheck)
 # The manifest builder is the only check that the SDK actually accepts the
 # object, index, view, role and navigation definitions; a typecheck alone does
-# not exercise it. It runs entirely offline.
-(cd "$inbox_app_root" && npx --no-install twenty dev:build .)
-[[ -f "$inbox_app_root/.twenty/output/manifest.json" ]] || \
-  fail 'email inbox app manifest was not produced'
+# not exercise it. It runs entirely offline and uploads nothing.
+# Since twenty 2.52 the CLI lives in the `twenty` package and refuses to build
+# without a non-empty yarn.lock, which it only packages for upload. This app
+# has no runtime dependencies and is installed with npm, so the build runs in
+# a scratch copy with a placeholder lockfile; never apply from that copy.
+grep -Fq '"twenty": "2.55.0"' "$inbox_app_root/package.json" || \
+  fail 'email inbox app twenty CLI pin is not the approved server-family release'
+inbox_build_dir="$(mktemp -d)"
+trap 'rm -rf "$inbox_build_dir"' EXIT
+cp -R "$inbox_app_root/package.json" "$inbox_app_root/tsconfig.json" \
+  "$inbox_app_root/application.config.ts" "$inbox_app_root/src" "$inbox_build_dir/"
+ln -s "$inbox_app_root/node_modules" "$inbox_build_dir/node_modules"
+printf '# placeholder for the offline manifest check; not a real lockfile\n' > "$inbox_build_dir/yarn.lock"
+(cd "$inbox_build_dir" && ./node_modules/.bin/twenty --no-input --json app build) > "$inbox_build_dir/build.json" || \
+  fail 'email inbox app manifest build failed'
+python3 - "$inbox_build_dir/build.json" <<'PY' || fail 'email inbox app manifest was not produced'
+import json
+import sys
+
+report = json.load(open(sys.argv[1]))
+manifest = report.get("data", {}).get("manifest", {})
+objects = {item.get("nameSingular") for item in manifest.get("objects", [])}
+if not report.get("ok") or "inboxEmail" not in objects:
+    raise SystemExit("verify: email inbox app manifest is missing the Email object")
+PY
 # The metadata fallback is a first-class provisioning path, so its pinned
 # toolchain and its types are verified here too.
 (cd "$scripts_root" && npm ci --ignore-scripts)
