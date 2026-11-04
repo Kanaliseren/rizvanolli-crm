@@ -93,7 +93,9 @@ export class AmiClient extends EventEmitter {
       socket.destroy(new Error("AMI connection timed out"));
     });
 
-    socket.on("data", (chunk) => this.consume(chunk));
+    // @types/node 26 types "data" as string | Buffer; no encoding is set, so
+    // chunks arrive as Buffers, but normalize defensively for the decoder.
+    socket.on("data", (chunk) => this.consume(typeof chunk === "string" ? Buffer.from(chunk) : chunk));
     socket.on("error", (error) => {
       this.status.lastError = error instanceof Error ? error.message : "AMI connection error";
       this.emit("connectionError", error);
