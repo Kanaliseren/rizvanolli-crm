@@ -4,7 +4,7 @@ const servicePath =
   process.env.TWENTY_GMAIL_SERVICE_PATH ??
   "/app/packages/twenty-server/dist/modules/messaging/message-outbound-manager/drivers/gmail/services/gmail-message-outbound.service.js";
 
-// Targets the compiled service in Twenty v2.46.0. Upstream now reads the Gmail send-as display
+// Targets the compiled service in Twenty v2.46.0 (unchanged through v2.55.0). Upstream now reads the Gmail send-as display
 // name itself (getFromName), so this overlay only appends the send-as signature to the composed
 // message. Every target string must match exactly or the image build fails closed.
 const replacements = [

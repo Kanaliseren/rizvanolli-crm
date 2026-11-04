@@ -5,15 +5,16 @@
   "type": "module",
   "description": "Twenty app packaging the workspace-wide Email Inbox object, view and sidebar entry.",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
-    "twenty-client-sdk": "2.50.0",
-    "twenty-sdk": "2.50.0",
-    "typescript": "7.0.2"
+    "@types/node": "26.6.6",
+    "twenty": "2.55.0",
+    "twenty-client-sdk": "2.55.0",
+    "twenty-sdk": "2.55.0",
+    "typescript": "6.0.3"
   }
 }

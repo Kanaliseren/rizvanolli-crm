@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-expected_image='twentycrm/twenty:v2.50.1@sha256:6398458f42b760312aa59c4ade78cbaaa62063a0817e42cb21c66628fc310b3f'
+expected_image='twentycrm/twenty:v2.55.0@sha256:5afac62daadedf25525fda6cb1c8df865272a14c87a658bf3df8f03fe30f9946'
 server_dockerfile="$repo_root/services/server/Dockerfile"
 worker_dockerfile="$repo_root/services/worker/Dockerfile"
 bridge_root="$repo_root/services/email-bridge"
@@ -182,7 +182,7 @@ for redis_setting in \
   grep -Fq -- "$redis_setting" "$repo_root/docs/bootstrap.md" || fail "missing Redis runtime setting: $redis_setting"
 done
 
-expected_source_path='/blob/twenty/v2.50.1/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
+expected_source_path='/blob/twenty/v2.55.0/packages/twenty-server/src/engine/core-modules/file-storage/file-storage-driver.factory.ts'
 for evidence_doc in "$repo_root/README.md" "$repo_root/docs/bootstrap.md"; do
   grep -Fq "$expected_source_path" "$evidence_doc" || fail "invalid tagged Twenty source link in ${evidence_doc#"$repo_root/"}"
 done
@@ -434,9 +434,9 @@ for required_inbox_contract in \
 done
 grep -Fq 'FORCE_RECONCILE` is unset' "$inbox_runbook" || \
   fail 'email inbox runbook must check force authorization after Redis loss'
-grep -Fq '"twenty-sdk": "2.50.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-sdk": "2.55.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app twenty-sdk pin is not the approved server-family release'
-grep -Fq '"twenty-client-sdk": "2.50.0"' "$inbox_app_root/package.json" || \
+grep -Fq '"twenty-client-sdk": "2.55.0"' "$inbox_app_root/package.json" || \
   fail 'email inbox app client SDK pin is not the approved server-family release'
 grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
   fail 'email inbox app manifest must define the application explicitly'
@@ -463,10 +463,57 @@ grep -Fq 'defineApplication({' "$inbox_app_root/src/application.config.ts" || \
 (cd "$inbox_app_root" && npm run typecheck)
 # The manifest builder is the only check that the SDK actually accepts the
 # object, index, view, role and navigation definitions; a typecheck alone does
-# not exercise it. It runs entirely offline.
-(cd "$inbox_app_root" && npx --no-install twenty dev:build .)
-[[ -f "$inbox_app_root/.twenty/output/manifest.json" ]] || \
-  fail 'email inbox app manifest was not produced'
+# not exercise it. It runs entirely offline and uploads nothing.
+# Since twenty 2.52 the CLI lives in the `twenty` package and refuses to build
+# without a non-empty yarn.lock, which it only packages for upload. This app
+# has no runtime dependencies and is installed with npm, so the build runs in
+# a scratch copy with a placeholder lockfile; never apply from that copy.
+grep -Fq '"twenty": "2.55.0"' "$inbox_app_root/package.json" || \
+  fail 'email inbox app twenty CLI pin is not the approved server-family release'
+inbox_build_dir="$(mktemp -d)"
+trap 'rm -rf "$inbox_build_dir"' EXIT
+cp -R "$inbox_app_root/package.json" "$inbox_app_root/tsconfig.json" \
+  "$inbox_app_root/application.config.ts" "$inbox_app_root/src" "$inbox_build_dir/"
+ln -s "$inbox_app_root/node_modules" "$inbox_build_dir/node_modules"
+printf '# placeholder for the offline manifest check; not a real lockfile\n' > "$inbox_build_dir/yarn.lock"
+(cd "$inbox_build_dir" && ./node_modules/.bin/twenty --no-input --json app build) > "$inbox_build_dir/build.json" || \
+  fail 'email inbox app manifest build failed'
+python3 - "$inbox_build_dir/build.json" <<'PY' || fail 'email inbox app manifest was not produced'
+import json
+import sys
+
+report = json.load(open(sys.argv[1]))
+data = report.get("data", {})
+manifest = data.get("manifest", {})
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"verify: email inbox app manifest {message}")
+
+
+require(report.get("ok") is True, "build did not report success")
+require(not data.get("warnings"), "build reported warnings")
+objects = manifest.get("objects", [])
+require([item.get("nameSingular") for item in objects] == ["inboxEmail"], "must define exactly the Email object")
+relations = [field for field in manifest.get("fields", []) if field.get("type") == "RELATION"]
+require(len(relations) == 2, "must define the Person and Company inverse relations")
+indexes = manifest.get("indexes", [])
+require(len(indexes) == 1 and indexes[0].get("isUnique") is True, "must define one unique sourceMessageId index")
+views = manifest.get("views", [])
+require(len(views) == 1 and views[0].get("name") == "Inbox", "must define the Inbox view")
+sorts = views[0].get("sorts") or []
+require(len(sorts) == 1 and sorts[0].get("direction") == "DESC", "Inbox view must sort descending")
+navigation = manifest.get("navigationMenuItems", [])
+require(
+    len(navigation) == 1 and navigation[0].get("viewUniversalIdentifier") == views[0].get("universalIdentifier"),
+    "sidebar entry must open the Inbox view",
+)
+roles = manifest.get("roles", [])
+require(len(roles) == 1, "must define one default role")
+require(not any(value for key, value in roles[0].items() if key.startswith("can")), "default role must grant no global flag")
+require(not manifest.get("logicFunctions") and not manifest.get("permissionFlags"), "must not add logic functions or permission flags")
+PY
 # The metadata fallback is a first-class provisioning path, so its pinned
 # toolchain and its types are verified here too.
 (cd "$scripts_root" && npm ci --ignore-scripts)
