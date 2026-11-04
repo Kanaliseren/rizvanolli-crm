@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "admin": "node dist/admin.js",
@@ -18,7 +18,7 @@
     "libphonenumber-js": "1.13.15"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.6",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }

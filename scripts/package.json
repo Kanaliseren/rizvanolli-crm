@@ -5,14 +5,14 @@
   "type": "module",
   "description": "One-off operational scripts (see AGENTS.md and the relevant runbook before running any of them).",
   "engines": {
-    "node": "24.x"
+    "node": "26.x"
   },
   "scripts": {
     "email-inbox-metadata": "tsx email-inbox-metadata.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.6",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }
