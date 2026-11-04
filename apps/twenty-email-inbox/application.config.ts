@@ -10,7 +10,7 @@
  *   src/applicationConfig.ts
  *
  * and nothing else — an app-root file is never discovered, so entity
- * generation and `twenty dev:build` would fail with "Could not find the
+ * generation and the manifest build (`twenty app build` since 2.52) would fail with "Could not find the
  * application config file" if the definition lived here. This file therefore
  * re-exports the real definition so the app root still names its config where
  * the plan says it does.

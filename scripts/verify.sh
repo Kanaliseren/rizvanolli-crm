@@ -483,10 +483,36 @@ import json
 import sys
 
 report = json.load(open(sys.argv[1]))
-manifest = report.get("data", {}).get("manifest", {})
-objects = {item.get("nameSingular") for item in manifest.get("objects", [])}
-if not report.get("ok") or "inboxEmail" not in objects:
-    raise SystemExit("verify: email inbox app manifest is missing the Email object")
+data = report.get("data", {})
+manifest = data.get("manifest", {})
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise SystemExit(f"verify: email inbox app manifest {message}")
+
+
+require(report.get("ok") is True, "build did not report success")
+require(not data.get("warnings"), "build reported warnings")
+objects = manifest.get("objects", [])
+require([item.get("nameSingular") for item in objects] == ["inboxEmail"], "must define exactly the Email object")
+relations = [field for field in manifest.get("fields", []) if field.get("type") == "RELATION"]
+require(len(relations) == 2, "must define the Person and Company inverse relations")
+indexes = manifest.get("indexes", [])
+require(len(indexes) == 1 and indexes[0].get("isUnique") is True, "must define one unique sourceMessageId index")
+views = manifest.get("views", [])
+require(len(views) == 1 and views[0].get("name") == "Inbox", "must define the Inbox view")
+sorts = views[0].get("sorts") or []
+require(len(sorts) == 1 and sorts[0].get("direction") == "DESC", "Inbox view must sort descending")
+navigation = manifest.get("navigationMenuItems", [])
+require(
+    len(navigation) == 1 and navigation[0].get("viewUniversalIdentifier") == views[0].get("universalIdentifier"),
+    "sidebar entry must open the Inbox view",
+)
+roles = manifest.get("roles", [])
+require(len(roles) == 1, "must define one default role")
+require(not any(value for key, value in roles[0].items() if key.startswith("can")), "default role must grant no global flag")
+require(not manifest.get("logicFunctions") and not manifest.get("permissionFlags"), "must not add logic functions or permission flags")
 PY
 # The metadata fallback is a first-class provisioning path, so its pinned
 # toolchain and its types are verified here too.
