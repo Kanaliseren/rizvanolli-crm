@@ -1,4 +1,4 @@
-FROM twentycrm/twenty:v2.55.0@sha256:5afac62daadedf25525fda6cb1c8df865272a14c87a658bf3df8f03fe30f9946
+FROM twentycrm/twenty:v2.57.0@sha256:17293aa80415035cdeb5f43bd222072b2c00527195c584e4f0d967923e99d9e1
 
 COPY --chown=1000 patches/gmail-signature.cjs /app/packages/twenty-server/dist/modules/messaging/message-outbound-manager/drivers/gmail/services/gmail-signature.cjs
 COPY --chown=1000 patches/patch-gmail-outbound.mjs /tmp/patch-gmail-outbound.mjs
