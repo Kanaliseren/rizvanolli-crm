@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "ioredis": "6.0.0",
-    "libphonenumber-js": "1.13.15"
+    "libphonenumber-js": "1.13.16"
   },
   "devDependencies": {
     "@types/node": "26.6.6",
