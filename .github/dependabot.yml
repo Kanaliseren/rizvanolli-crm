@@ -3,6 +3,29 @@ updates:
 - package-ecosystem: npm
   directories:
   - /apps/twenty-email-inbox
+  schedule:
+    interval: weekly
+    day: monday
+    time: "09:00"
+    timezone: Europe/Amsterdam
+  open-pull-requests-limit: 5
+  # The twenty CLI needs TypeScript's JS compiler API, gone in TS 7; remove once the twenty CLI supports TS 7.
+  ignore:
+  - dependency-name: typescript
+    versions:
+    - ">=7"
+  cooldown:
+    default-days: 7
+    semver-patch-days: 3
+  groups:
+    minor-and-patch:
+      patterns:
+      - '*'
+      update-types:
+      - minor
+      - patch
+- package-ecosystem: npm
+  directories:
   - /scripts
   - /services/easybell-call-connector
   - /services/easybell-recording-ingest
