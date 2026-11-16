@@ -12,9 +12,9 @@
   },
   "devDependencies": {
     "@types/node": "26.6.6",
-    "twenty": "2.55.0",
-    "twenty-client-sdk": "2.55.0",
-    "twenty-sdk": "2.55.0",
+    "twenty": "2.56.0",
+    "twenty-client-sdk": "2.56.0",
+    "twenty-sdk": "2.56.0",
     "typescript": "6.0.3"
   }
 }
