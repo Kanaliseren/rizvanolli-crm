@@ -15,10 +15,10 @@
   },
   "dependencies": {
     "ioredis": "6.0.0",
-    "libphonenumber-js": "1.13.16"
+    "libphonenumber-js": "1.13.17"
   },
   "devDependencies": {
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }
