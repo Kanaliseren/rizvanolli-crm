@@ -1,6 +1,6 @@
 # rizvanolli-crm
 
-The CRM we run [Vlair](https://vlair.ai) on. Vlair is my own company, run with my brother Dren Rizvanolli ([@DrenRizvanolli](https://github.com/DrenRizvanolli)). It makes AI products for real estate agencies.
+The CRM my brother Dren Rizvanolli ([@DrenRizvanolli](https://github.com/DrenRizvanolli)) and I run our company on.
 
 It is built on [Twenty](https://twenty.com/), the open-source CRM. Twenty's own code is not in this repo: it runs as the official Twenty Docker image. What is here is what I built on top: the services, a Twenty app, and the runbooks to run it all in production. I built it myself, together with coding agents.
 
